@@ -21,14 +21,23 @@ export type Team = typeof teams.$inferSelect;
 export const guilds = pgTable("guilds", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull().unique(),
+  tag: text("tag").notNull().default(""),
   teamId: varchar("team_id").notNull().references(() => teams.id),
+  leaderId: text("leader_id"),
   level: integer("level").notNull().default(1),
-  nexusHealth: integer("nexus_health").notNull().default(2500),
-  maxNexusHealth: integer("max_nexus_health").notNull().default(2500),
+  nexusHealth: integer("nexus_health").notNull().default(100),
+  maxNexusHealth: integer("max_nexus_health").notNull().default(100),
+  nexusActive: boolean("nexus_active").notNull().default(true),
+  nexusPlaced: boolean("nexus_placed").notNull().default(false),
+  nexusX: integer("nexus_x"),
+  nexusY: integer("nexus_y"),
+  nexusZ: integer("nexus_z"),
+  nexusDimension: text("nexus_dimension"),
   coins: integer("coins").notNull().default(0),
   shieldActive: boolean("shield_active").notNull().default(false),
   shieldExpiresAt: timestamp("shield_expires_at"),
   debt: integer("debt").notNull().default(0),
+  members: integer("members").notNull().default(1),
   createdAt: timestamp("created_at").notNull().defaultNow()
 });
 
@@ -48,6 +57,7 @@ export const players = pgTable("players", {
   points: integer("points").notNull().default(0),
   miningBlocks: integer("mining_blocks").notNull().default(0),
   coins: integer("coins").notNull().default(0),
+  teamId: varchar("team_id").references(() => teams.id),
   guildId: varchar("guild_id").references(() => guilds.id),
   vipTier: text("vip_tier"),
   vipExpiresAt: timestamp("vip_expires_at"),

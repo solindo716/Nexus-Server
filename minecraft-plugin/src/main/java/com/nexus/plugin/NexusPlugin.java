@@ -5,6 +5,7 @@ import com.nexus.plugin.commands.*;
 import com.nexus.plugin.config.NexusConfig;
 import com.nexus.plugin.events.*;
 import com.nexus.plugin.systems.*;
+import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
@@ -22,6 +23,7 @@ public class NexusPlugin {
     public static final Logger LOGGER = LogManager.getLogger();
     
     private static NexusPlugin instance;
+    private MinecraftServer server;
     
     private NexusConfig config;
     private ApiClient apiClient;
@@ -29,7 +31,6 @@ public class NexusPlugin {
     private GuildSystem guildSystem;
     private NexusSystem nexusSystem;
     private VipSystem vipSystem;
-    private EconomySystem economySystem;
     private ObjectiveSystem objectiveSystem;
     private RankingSystem rankingSystem;
     private RewardSystem rewardSystem;
@@ -53,7 +54,6 @@ public class NexusPlugin {
         guildSystem = new GuildSystem(apiClient);
         nexusSystem = new NexusSystem(apiClient, guildSystem);
         vipSystem = new VipSystem(apiClient);
-        economySystem = new EconomySystem(apiClient);
         objectiveSystem = new ObjectiveSystem(apiClient);
         rankingSystem = new RankingSystem(apiClient);
         rewardSystem = new RewardSystem(apiClient, vipSystem);
@@ -63,13 +63,17 @@ public class NexusPlugin {
     public void onServerStarting(ServerStartingEvent event) {
         LOGGER.info("Nexus Plugin - Servidor iniciando...");
         
+        server = event.getServer();
+        
         MinecraftForge.EVENT_BUS.register(new PlayerEvents(this));
         MinecraftForge.EVENT_BUS.register(new CombatEvents(this));
         MinecraftForge.EVENT_BUS.register(new MiningEvents(this));
         MinecraftForge.EVENT_BUS.register(new NexusEvents(this));
         MinecraftForge.EVENT_BUS.register(new ObjectiveEvents(this));
+        MinecraftForge.EVENT_BUS.register(nexusSystem);
         
         teamSystem.initialize();
+        guildSystem.refreshGuilds();
         objectiveSystem.startBossTracker();
         
         LOGGER.info("Nexus Plugin - Inicializado com sucesso!");
@@ -79,6 +83,7 @@ public class NexusPlugin {
     public void onServerStopping(ServerStoppingEvent event) {
         LOGGER.info("Nexus Plugin - Servidor parando...");
         objectiveSystem.stopBossTracker();
+        nexusSystem.shutdown();
     }
     
     @SubscribeEvent
@@ -87,7 +92,6 @@ public class NexusPlugin {
         TeamCommand.register(event.getDispatcher());
         GuildCommand.register(event.getDispatcher());
         VipCommand.register(event.getDispatcher());
-        CoinsCommand.register(event.getDispatcher());
         RankingCommand.register(event.getDispatcher());
         RewardCommand.register(event.getDispatcher());
     }
@@ -96,13 +100,13 @@ public class NexusPlugin {
         return instance;
     }
     
+    public MinecraftServer getServer() { return server; }
     public NexusConfig getConfig() { return config; }
     public ApiClient getApiClient() { return apiClient; }
     public TeamSystem getTeamSystem() { return teamSystem; }
     public GuildSystem getGuildSystem() { return guildSystem; }
     public NexusSystem getNexusSystem() { return nexusSystem; }
     public VipSystem getVipSystem() { return vipSystem; }
-    public EconomySystem getEconomySystem() { return economySystem; }
     public ObjectiveSystem getObjectiveSystem() { return objectiveSystem; }
     public RankingSystem getRankingSystem() { return rankingSystem; }
     public RewardSystem getRewardSystem() { return rewardSystem; }

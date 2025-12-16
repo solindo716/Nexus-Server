@@ -12,6 +12,7 @@ public class TeamSystem {
     private final ApiClient apiClient;
     private final Map<String, TeamData> teams = new ConcurrentHashMap<>();
     private final Map<UUID, String> playerTeams = new ConcurrentHashMap<>();
+    private final Set<UUID> playersWhoChoseTeam = ConcurrentHashMap.newKeySet();
     
     public TeamSystem(ApiClient apiClient) {
         this.apiClient = apiClient;
@@ -42,6 +43,11 @@ public class TeamSystem {
             .orElse(null);
     }
     
+    public String getTeamName(String teamId) {
+        TeamData team = teams.get(teamId);
+        return team != null ? team.getName() : "Desconhecido";
+    }
+    
     public TeamData getSolarTeam() {
         return getTeamByName("Solar");
     }
@@ -62,9 +68,25 @@ public class TeamSystem {
     public void setPlayerTeam(UUID playerUuid, String teamId) {
         if (teamId != null) {
             playerTeams.put(playerUuid, teamId);
+            
+            Map<String, Object> update = new HashMap<>();
+            update.put("teamId", teamId);
+            apiClient.patch("/players/uuid/" + playerUuid.toString(), update, Void.class);
         } else {
             playerTeams.remove(playerUuid);
         }
+    }
+    
+    public boolean hasPlayerChosenTeam(UUID playerUuid) {
+        return playersWhoChoseTeam.contains(playerUuid);
+    }
+    
+    public void markTeamChosen(UUID playerUuid) {
+        playersWhoChoseTeam.add(playerUuid);
+    }
+    
+    public void clearTeamChoice(UUID playerUuid) {
+        playersWhoChoseTeam.remove(playerUuid);
     }
     
     public void addTeamPoints(String teamId, int points) {

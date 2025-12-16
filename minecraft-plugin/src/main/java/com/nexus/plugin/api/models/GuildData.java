@@ -5,9 +5,15 @@ public class GuildData {
     private String name;
     private String tag;
     private String teamId;
+    private String leaderId;
     private int nexusLevel;
     private int nexusHealth;
     private boolean nexusActive;
+    private boolean nexusPlaced;
+    private int nexusX;
+    private int nexusY;
+    private int nexusZ;
+    private String nexusDimension;
     private boolean shieldActive;
     private String shieldExpiresAt;
     private int members;
@@ -25,6 +31,9 @@ public class GuildData {
     public String getTeamId() { return teamId; }
     public void setTeamId(String teamId) { this.teamId = teamId; }
     
+    public String getLeaderId() { return leaderId; }
+    public void setLeaderId(String leaderId) { this.leaderId = leaderId; }
+    
     public int getNexusLevel() { return nexusLevel; }
     public void setNexusLevel(int nexusLevel) { this.nexusLevel = nexusLevel; }
     
@@ -33,6 +42,21 @@ public class GuildData {
     
     public boolean isNexusActive() { return nexusActive; }
     public void setNexusActive(boolean nexusActive) { this.nexusActive = nexusActive; }
+    
+    public boolean isNexusPlaced() { return nexusPlaced; }
+    public void setNexusPlaced(boolean nexusPlaced) { this.nexusPlaced = nexusPlaced; }
+    
+    public int getNexusX() { return nexusX; }
+    public void setNexusX(int nexusX) { this.nexusX = nexusX; }
+    
+    public int getNexusY() { return nexusY; }
+    public void setNexusY(int nexusY) { this.nexusY = nexusY; }
+    
+    public int getNexusZ() { return nexusZ; }
+    public void setNexusZ(int nexusZ) { this.nexusZ = nexusZ; }
+    
+    public String getNexusDimension() { return nexusDimension; }
+    public void setNexusDimension(String nexusDimension) { this.nexusDimension = nexusDimension; }
     
     public boolean isShieldActive() { return shieldActive; }
     public void setShieldActive(boolean shieldActive) { this.shieldActive = shieldActive; }

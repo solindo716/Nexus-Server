@@ -13,6 +13,7 @@ public class PlayerData {
     private int deaths;
     private int miningBlocks;
     private double coins;
+    private String teamId;
     private String guildId;
     private String vipTier;
     private Date vipExpiresAt;
@@ -49,6 +50,9 @@ public class PlayerData {
     
     public double getCoins() { return coins; }
     public void setCoins(double coins) { this.coins = coins; }
+    
+    public String getTeamId() { return teamId; }
+    public void setTeamId(String teamId) { this.teamId = teamId; }
     
     public String getGuildId() { return guildId; }
     public void setGuildId(String guildId) { this.guildId = guildId; }

@@ -43,21 +43,32 @@ O arquivo `config/nexus/config.toml` permite configurar:
 - `/nexus info` - Informacoes do servidor
 - `/nexus reload` - Recarregar configuracoes (admin)
 
-### Times
+### Times (Escolha Obrigatoria)
+- `/time escolher <solar|lunar>` - Escolher time (OBRIGATORIO ao entrar)
 - `/time info` - Informacoes do seu time
 - `/time pontos` - Pontuacao dos times Solar/Lunar
 
+**IMPORTANTE:** O jogador NAO pode se mover ate escolher um time!
+
 ### Guildas
+- `/guilda criar <nome> <tag>` - Criar guilda (precisa escolher time antes)
+- `/guilda entrar <nome>` - Entrar em uma guilda do seu time
+- `/guilda sair` - Sair da guilda atual
+- `/guilda convidar <jogador>` - Convidar jogador para sua guilda
 - `/guilda info` - Informacoes da sua guilda
-- `/guilda criar <nome> <tag> <solar|lunar>` - Criar guilda
 - `/guilda nexus` - Status do Nexus
 - `/guilda lista` - Listar todas as guildas
+- `/guilda escudo ativar <horas>` - Ativar escudo (apenas lider)
+- `/guilda escudo status` - Ver status do escudo
+- `/guilda escudo desativar` - Desativar escudo (apenas lider)
 
-### Economia
-- `/coins saldo` - Ver seu saldo
-- `/coins enviar <jogador> <quantia>` - Transferir coins
-- `/coins dar <jogador> <quantia>` - Dar coins (admin)
-- `/coins remover <jogador> <quantia>` - Remover coins (admin)
+### Sistema de Nexus (End Crystal)
+Ao criar uma guilda, o lider recebe um item "Nexus Crystal":
+- Clique com botao direito em uma superficie para posicionar
+- **ATENCAO:** 30 minutos para posicionar, senao a guilda e desfeita!
+- Jogadores so podem entrar na guilda apos o Nexus ser posicionado
+- O Nexus e um End Crystal que recebe dano mas nao explode
+- Se o Nexus for destruido, a guilda e eliminada da guerra
 
 ### VIP
 - `/vip info` - Informacoes dos tiers VIP
@@ -85,9 +96,22 @@ O servidor possui apenas 2 times fixos:
 
 Cada time pode ter no maximo 6 guildas.
 
+**FLUXO DE ENTRADA:**
+1. Jogador entra no servidor
+2. Jogador fica IMOBILIZADO ate escolher um time
+3. Usa `/time escolher solar` ou `/time escolher lunar`
+4. Pode criar ou entrar em uma guilda do seu time
+
 ## Sistema de Guildas
 
-Cada guilda possui um Nexus (bloco Beacon) que deve ser defendido.
+Cada guilda possui um Nexus (End Crystal) que deve ser defendido.
+
+### Criacao de Guilda
+1. Escolha um time primeiro (`/time escolher`)
+2. Crie a guilda (`/guilda criar MeuNome TAG`)
+3. Voce recebe o item "Nexus Crystal"
+4. Posicione o Nexus em 30 minutos
+5. Outros jogadores podem entrar apos o Nexus ser posicionado
 
 ### Niveis do Nexus
 
@@ -98,6 +122,12 @@ Cada guilda possui um Nexus (bloco Beacon) que deve ser defendido.
 | 3     | 350  | 15          |
 | 4     | 500  | 20          |
 | 5     | 750  | 30          |
+
+### Sistema de Escudo
+- O lider pode ativar escudo para proteger o Nexus
+- Enquanto ativo, o Nexus nao pode ser atacado
+- Duracao configuravel de 1 a 24 horas
+- Use `/guilda escudo ativar <horas>`
 
 ## Sistema VIP
 
@@ -165,10 +195,20 @@ src/main/java/com/nexus/plugin/
 │   ├── ApiClient.java        # Cliente HTTP
 │   └── models/               # Modelos de dados
 ├── commands/                 # Comandos do plugin
+│   ├── GuildCommand.java     # Comandos de guilda
+│   ├── TeamCommand.java      # Comandos de time
+│   ├── VipCommand.java       # Comandos VIP
+│   ├── RankingCommand.java   # Comandos de ranking
+│   └── RewardCommand.java    # Comandos de recompensa
 ├── config/
 │   └── NexusConfig.java      # Configuracoes
 ├── events/                   # Event handlers
-├── systems/                  # Sistemas principais
+├── systems/
+│   ├── TeamSystem.java       # Sistema de times
+│   ├── GuildSystem.java      # Sistema de guildas
+│   ├── NexusSystem.java      # Sistema de Nexus (End Crystal)
+│   ├── VipSystem.java        # Sistema VIP
+│   └── ...                   # Outros sistemas
 └── utils/
     └── MessageUtils.java     # Utilitarios de mensagem
 ```

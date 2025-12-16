@@ -74,6 +74,28 @@ public class ApiClient {
             });
     }
     
+    public <T> CompletableFuture<T> delete(String endpoint, Class<T> responseType) {
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(baseUrl + endpoint))
+            .header("Content-Type", "application/json")
+            .DELETE()
+            .build();
+        
+        return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+            .thenApply(response -> {
+                if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                    if (responseType == Void.class) return null;
+                    return gson.fromJson(response.body(), responseType);
+                }
+                NexusPlugin.LOGGER.error("API Delete failed: {} - {}", response.statusCode(), response.body());
+                return null;
+            })
+            .exceptionally(e -> {
+                NexusPlugin.LOGGER.error("API Delete failed: {}", e.getMessage());
+                return null;
+            });
+    }
+    
     private <T> CompletableFuture<T> sendRequest(String method, String endpoint, Object body, Class<T> responseType) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
             .uri(URI.create(baseUrl + endpoint))
