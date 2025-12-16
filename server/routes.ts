@@ -1,16 +1,585 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { 
+  insertTeamSchema, insertGuildSchema, insertPlayerSchema,
+  insertObjectiveSchema, insertTransactionSchema, insertRevenueSchema,
+  insertExpenseSchema, insertShopItemSchema, insertSystemLogSchema,
+  insertServerSettingSchema, insertVipPricingSchema
+} from "@shared/schema";
+
+const MAX_GUILDS_PER_TEAM = 6;
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Initialize fixed teams if not exist
+  async function initializeTeams() {
+    const solar = await storage.getTeamByName("Solar");
+    const lunar = await storage.getTeamByName("Lunar");
+    if (!solar) {
+      await storage.createTeam({ name: "Solar", points: 0, buffActive: false });
+    }
+    if (!lunar) {
+      await storage.createTeam({ name: "Lunar", points: 0, buffActive: false });
+    }
+  }
+  await initializeTeams();
+
+  // Initialize VIP pricing if not exist
+  async function initializeVipPricing() {
+    const existing = await storage.getAllVipPricing();
+    if (existing.length === 0) {
+      await storage.upsertVipPricing({ tier: "Guerreiro", price: 15.0, durationDays: 30 });
+      await storage.upsertVipPricing({ tier: "Lorde", price: 25.0, durationDays: 30 });
+      await storage.upsertVipPricing({ tier: "Mago", price: 40.0, durationDays: 30 });
+    }
+  }
+  await initializeVipPricing();
+
+  // === TEAMS ===
+  app.get("/api/teams", async (req, res) => {
+    try {
+      const teams = await storage.getAllTeams();
+      res.json(teams);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch teams" });
+    }
+  });
+
+  app.get("/api/teams/:id", async (req, res) => {
+    try {
+      const team = await storage.getTeam(req.params.id);
+      if (!team) return res.status(404).json({ error: "Team not found" });
+      res.json(team);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch team" });
+    }
+  });
+
+  app.patch("/api/teams/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateTeam(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ error: "Team not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update team" });
+    }
+  });
+
+  // === GUILDS ===
+  app.get("/api/guilds", async (req, res) => {
+    try {
+      const guilds = await storage.getAllGuilds();
+      res.json(guilds);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch guilds" });
+    }
+  });
+
+  app.get("/api/guilds/:id", async (req, res) => {
+    try {
+      const guild = await storage.getGuild(req.params.id);
+      if (!guild) return res.status(404).json({ error: "Guild not found" });
+      res.json(guild);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch guild" });
+    }
+  });
+
+  app.get("/api/teams/:teamId/guilds", async (req, res) => {
+    try {
+      const guilds = await storage.getGuildsByTeam(req.params.teamId);
+      res.json(guilds);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch guilds" });
+    }
+  });
+
+  app.post("/api/guilds", async (req, res) => {
+    try {
+      const parsed = insertGuildSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      
+      const guildCount = await storage.countGuildsByTeam(parsed.data.teamId);
+      if (guildCount >= MAX_GUILDS_PER_TEAM) {
+        return res.status(400).json({ error: `Maximum ${MAX_GUILDS_PER_TEAM} guilds per team allowed` });
+      }
+      
+      const guild = await storage.createGuild(parsed.data);
+      await storage.createLog({ type: "guild", message: `Guild "${guild.name}" created`, outcome: "success" });
+      res.status(201).json(guild);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create guild" });
+    }
+  });
+
+  app.patch("/api/guilds/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateGuild(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ error: "Guild not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update guild" });
+    }
+  });
+
+  app.delete("/api/guilds/:id", async (req, res) => {
+    try {
+      const guild = await storage.getGuild(req.params.id);
+      if (!guild) return res.status(404).json({ error: "Guild not found" });
+      await storage.deleteGuild(req.params.id);
+      await storage.createLog({ type: "guild", message: `Guild "${guild.name}" deleted`, outcome: "success" });
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete guild" });
+    }
+  });
+
+  // === PLAYERS ===
+  app.get("/api/players", async (req, res) => {
+    try {
+      const players = await storage.getAllPlayers();
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch players" });
+    }
+  });
+
+  app.get("/api/players/online", async (req, res) => {
+    try {
+      const players = await storage.getOnlinePlayers();
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch online players" });
+    }
+  });
+
+  app.get("/api/players/rankings/kills", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const players = await storage.getTopPlayersByKills(limit);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch rankings" });
+    }
+  });
+
+  app.get("/api/players/rankings/kd", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const players = await storage.getTopPlayersByKD(limit);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch rankings" });
+    }
+  });
+
+  app.get("/api/players/rankings/mining", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const players = await storage.getTopPlayersByMining(limit);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch rankings" });
+    }
+  });
+
+  app.get("/api/players/rankings/points", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const players = await storage.getTopPlayersByPoints(limit);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch rankings" });
+    }
+  });
+
+  app.get("/api/players/:id", async (req, res) => {
+    try {
+      const player = await storage.getPlayer(req.params.id);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      res.json(player);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch player" });
+    }
+  });
+
+  app.get("/api/guilds/:guildId/players", async (req, res) => {
+    try {
+      const players = await storage.getPlayersByGuild(req.params.guildId);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch players" });
+    }
+  });
+
+  app.post("/api/players", async (req, res) => {
+    try {
+      const parsed = insertPlayerSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const player = await storage.createPlayer(parsed.data);
+      res.status(201).json(player);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create player" });
+    }
+  });
+
+  app.patch("/api/players/:id", async (req, res) => {
+    try {
+      const updated = await storage.updatePlayer(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ error: "Player not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update player" });
+    }
+  });
+
+  app.delete("/api/players/:id", async (req, res) => {
+    try {
+      await storage.deletePlayer(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete player" });
+    }
+  });
+
+  // === OBJECTIVES ===
+  app.get("/api/objectives", async (req, res) => {
+    try {
+      const objectives = await storage.getAllObjectives();
+      res.json(objectives);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch objectives" });
+    }
+  });
+
+  app.get("/api/objectives/active", async (req, res) => {
+    try {
+      const objectives = await storage.getActiveObjectives();
+      res.json(objectives);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch active objectives" });
+    }
+  });
+
+  app.get("/api/objectives/:id", async (req, res) => {
+    try {
+      const objective = await storage.getObjective(req.params.id);
+      if (!objective) return res.status(404).json({ error: "Objective not found" });
+      res.json(objective);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch objective" });
+    }
+  });
+
+  app.post("/api/objectives", async (req, res) => {
+    try {
+      const parsed = insertObjectiveSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const objective = await storage.createObjective(parsed.data);
+      await storage.createLog({ type: "objective", message: `Objective "${objective.mobName}" spawned`, outcome: "success" });
+      res.status(201).json(objective);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create objective" });
+    }
+  });
+
+  app.patch("/api/objectives/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateObjective(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ error: "Objective not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update objective" });
+    }
+  });
+
+  app.delete("/api/objectives/:id", async (req, res) => {
+    try {
+      await storage.deleteObjective(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete objective" });
+    }
+  });
+
+  // === TRANSACTIONS ===
+  app.get("/api/transactions", async (req, res) => {
+    try {
+      const transactions = await storage.getAllTransactions();
+      res.json(transactions);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+  });
+
+  app.post("/api/transactions", async (req, res) => {
+    try {
+      const parsed = insertTransactionSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const transaction = await storage.createTransaction(parsed.data);
+      res.status(201).json(transaction);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create transaction" });
+    }
+  });
+
+  // === REVENUES ===
+  app.get("/api/revenues", async (req, res) => {
+    try {
+      const revenues = await storage.getAllRevenues();
+      res.json(revenues);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch revenues" });
+    }
+  });
+
+  app.get("/api/revenues/total", async (req, res) => {
+    try {
+      const total = await storage.getTotalRevenue();
+      res.json({ total });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get total revenue" });
+    }
+  });
+
+  app.post("/api/revenues", async (req, res) => {
+    try {
+      const parsed = insertRevenueSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const revenue = await storage.createRevenue(parsed.data);
+      res.status(201).json(revenue);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create revenue" });
+    }
+  });
+
+  app.delete("/api/revenues/:id", async (req, res) => {
+    try {
+      await storage.deleteRevenue(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete revenue" });
+    }
+  });
+
+  // === EXPENSES ===
+  app.get("/api/expenses", async (req, res) => {
+    try {
+      const expenses = await storage.getAllExpenses();
+      res.json(expenses);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch expenses" });
+    }
+  });
+
+  app.get("/api/expenses/total", async (req, res) => {
+    try {
+      const total = await storage.getTotalExpenses();
+      res.json({ total });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get total expenses" });
+    }
+  });
+
+  app.get("/api/expenses/recurring", async (req, res) => {
+    try {
+      const expenses = await storage.getRecurringExpenses();
+      res.json(expenses);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recurring expenses" });
+    }
+  });
+
+  app.post("/api/expenses", async (req, res) => {
+    try {
+      const parsed = insertExpenseSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const expense = await storage.createExpense(parsed.data);
+      res.status(201).json(expense);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create expense" });
+    }
+  });
+
+  app.delete("/api/expenses/:id", async (req, res) => {
+    try {
+      await storage.deleteExpense(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete expense" });
+    }
+  });
+
+  // === SHOP ITEMS ===
+  app.get("/api/shop-items", async (req, res) => {
+    try {
+      const items = await storage.getAllShopItems();
+      res.json(items);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch shop items" });
+    }
+  });
+
+  app.post("/api/shop-items", async (req, res) => {
+    try {
+      const parsed = insertShopItemSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const item = await storage.createShopItem(parsed.data);
+      res.status(201).json(item);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create shop item" });
+    }
+  });
+
+  app.patch("/api/shop-items/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateShopItem(req.params.id, req.body);
+      if (!updated) return res.status(404).json({ error: "Shop item not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update shop item" });
+    }
+  });
+
+  app.delete("/api/shop-items/:id", async (req, res) => {
+    try {
+      await storage.deleteShopItem(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete shop item" });
+    }
+  });
+
+  // === LOGS ===
+  app.get("/api/logs", async (req, res) => {
+    try {
+      const logs = await storage.getAllLogs();
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch logs" });
+    }
+  });
+
+  app.get("/api/logs/recent", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const logs = await storage.getRecentLogs(limit);
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recent logs" });
+    }
+  });
+
+  app.post("/api/logs", async (req, res) => {
+    try {
+      const parsed = insertSystemLogSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const log = await storage.createLog(parsed.data);
+      res.status(201).json(log);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create log" });
+    }
+  });
+
+  // === SETTINGS ===
+  app.get("/api/settings", async (req, res) => {
+    try {
+      const settings = await storage.getAllSettings();
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  app.get("/api/settings/:category/:key", async (req, res) => {
+    try {
+      const setting = await storage.getSetting(req.params.category, req.params.key);
+      if (!setting) return res.status(404).json({ error: "Setting not found" });
+      res.json(setting);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch setting" });
+    }
+  });
+
+  app.post("/api/settings", async (req, res) => {
+    try {
+      const parsed = insertServerSettingSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const setting = await storage.upsertSetting(parsed.data);
+      res.json(setting);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to save setting" });
+    }
+  });
+
+  // === VIP PRICING ===
+  app.get("/api/vip-pricing", async (req, res) => {
+    try {
+      const pricing = await storage.getAllVipPricing();
+      res.json(pricing);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch VIP pricing" });
+    }
+  });
+
+  app.post("/api/vip-pricing", async (req, res) => {
+    try {
+      const parsed = insertVipPricingSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const pricing = await storage.upsertVipPricing(parsed.data);
+      res.json(pricing);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to save VIP pricing" });
+    }
+  });
+
+  // === DASHBOARD STATS ===
+  app.get("/api/stats/dashboard", async (req, res) => {
+    try {
+      const teams = await storage.getAllTeams();
+      const guilds = await storage.getAllGuilds();
+      const players = await storage.getAllPlayers();
+      const onlinePlayers = await storage.getOnlinePlayers();
+      const objectives = await storage.getActiveObjectives();
+      const totalRevenue = await storage.getTotalRevenue();
+      const totalExpenses = await storage.getTotalExpenses();
+
+      const solar = teams.find(t => t.name === "Solar");
+      const lunar = teams.find(t => t.name === "Lunar");
+
+      res.json({
+        teams: {
+          solar: {
+            ...solar,
+            guildCount: guilds.filter(g => g.teamId === solar?.id).length,
+            playerCount: players.filter(p => {
+              const guild = guilds.find(g => g.id === p.guildId);
+              return guild?.teamId === solar?.id;
+            }).length
+          },
+          lunar: {
+            ...lunar,
+            guildCount: guilds.filter(g => g.teamId === lunar?.id).length,
+            playerCount: players.filter(p => {
+              const guild = guilds.find(g => g.id === p.guildId);
+              return guild?.teamId === lunar?.id;
+            }).length
+          }
+        },
+        totalGuilds: guilds.length,
+        totalPlayers: players.length,
+        onlineCount: onlinePlayers.length,
+        activeObjectives: objectives.length,
+        balance: totalRevenue - totalExpenses
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch dashboard stats" });
+    }
+  });
 
   return httpServer;
 }
