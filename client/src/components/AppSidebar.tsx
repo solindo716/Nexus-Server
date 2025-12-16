@@ -21,7 +21,7 @@ import {
   Crown,
   ScrollText,
   Settings,
-  Database
+  DollarSign
 } from "lucide-react";
 
 const mainItems = [
@@ -34,13 +34,13 @@ const mainItems = [
 
 const managementItems = [
   { title: "Economia", url: "/economia", icon: Coins },
+  { title: "Balanço", url: "/balanco", icon: DollarSign },
   { title: "VIP", url: "/vip", icon: Crown },
   { title: "Logs", url: "/logs", icon: ScrollText },
 ];
 
 const systemItems = [
   { title: "Configurações", url: "/configuracoes", icon: Settings },
-  { title: "Banco de Dados", url: "/database", icon: Database },
 ];
 
 export default function AppSidebar() {

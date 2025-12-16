@@ -12,6 +12,7 @@ import Guilds from "@/pages/Guilds";
 import Players from "@/pages/Players";
 import Objectives from "@/pages/Objectives";
 import Economy from "@/pages/Economy";
+import Balance from "@/pages/Balance";
 import Vip from "@/pages/Vip";
 import Logs from "@/pages/Logs";
 import Settings from "@/pages/Settings";
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/jogadores" component={Players} />
       <Route path="/objetivos" component={Objectives} />
       <Route path="/economia" component={Economy} />
+      <Route path="/balanco" component={Balance} />
       <Route path="/vip" component={Vip} />
       <Route path="/logs" component={Logs} />
       <Route path="/configuracoes" component={Settings} />
