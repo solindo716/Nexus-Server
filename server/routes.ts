@@ -395,6 +395,15 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/objectives/completed", async (req, res) => {
+    try {
+      const objectives = await storage.getCompletedObjectives();
+      res.json(objectives);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch completed objectives" });
+    }
+  });
+
   app.get("/api/objectives/:id", async (req, res) => {
     try {
       const objective = await storage.getObjective(req.params.id);
@@ -407,7 +416,17 @@ export async function registerRoutes(
 
   app.post("/api/objectives", async (req, res) => {
     try {
-      const parsed = insertObjectiveSchema.safeParse(req.body);
+      const body = { ...req.body };
+      if (body.despawnAt && typeof body.despawnAt === 'string') {
+        body.despawnAt = new Date(body.despawnAt);
+      }
+      if (body.spawnedAt && typeof body.spawnedAt === 'string') {
+        body.spawnedAt = new Date(body.spawnedAt);
+      }
+      if (body.completedAt && typeof body.completedAt === 'string') {
+        body.completedAt = new Date(body.completedAt);
+      }
+      const parsed = insertObjectiveSchema.safeParse(body);
       if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
       const objective = await storage.createObjective(parsed.data);
       await storage.createLog({ type: "objective", message: `Objective "${objective.mobName}" spawned`, outcome: "success" });

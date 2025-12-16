@@ -58,6 +58,7 @@ export interface IStorage {
   getAllObjectives(): Promise<Objective[]>;
   getObjective(id: string): Promise<Objective | undefined>;
   getActiveObjectives(): Promise<Objective[]>;
+  getCompletedObjectives(): Promise<Objective[]>;
   createObjective(objective: InsertObjective): Promise<Objective>;
   updateObjective(id: string, data: Partial<InsertObjective>): Promise<Objective | undefined>;
   deleteObjective(id: string): Promise<boolean>;
@@ -255,6 +256,10 @@ export class DatabaseStorage implements IStorage {
 
   async getActiveObjectives(): Promise<Objective[]> {
     return db.select().from(objectives).where(eq(objectives.active, true));
+  }
+
+  async getCompletedObjectives(): Promise<Objective[]> {
+    return db.select().from(objectives).where(eq(objectives.active, false)).orderBy(desc(objectives.completedAt));
   }
 
   async createObjective(objective: InsertObjective): Promise<Objective> {
