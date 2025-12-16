@@ -7,52 +7,116 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import VipCard from "@/components/VipCard";
 import StatCard from "@/components/StatCard";
-import { Crown, Search, Plus, UserPlus, Trash2, Users, Coins, TrendingUp } from "lucide-react";
+import { Crown, Search, UserPlus, Trash2, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Player, VipBenefit } from "@shared/schema";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
-// todo: remove mock functionality
-const mockVipStats = {
-  totalVips: 67,
-  guerreiros: 35,
-  lordes: 24,
-  magos: 8,
-  monthlyRevenue: 2450
-};
-
-// todo: remove mock functionality
-const mockVipPlayers = [
-  { id: "1", name: "xKiller_Pro", tier: "mago", since: "2024-10-15", expires: "2025-01-15" },
-  { id: "2", name: "ShadowMaster", tier: "lorde", since: "2024-11-01", expires: "2025-02-01" },
-  { id: "3", name: "TheWarrior", tier: "guerreiro", since: "2024-12-01", expires: "2025-01-01" },
-  { id: "4", name: "DragonKnight", tier: "guerreiro", since: "2024-11-15", expires: "2025-02-15" },
-  { id: "5", name: "NightBlade", tier: "lorde", since: "2024-10-20", expires: "2025-01-20" }
-];
+interface VipStats {
+  totalVips: number;
+  guerreiros: number;
+  lordes: number;
+  magos: number;
+  monthlyRevenue: number;
+}
 
 export default function Vip() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterTier, setFilterTier] = useState<string>("all");
   const [newVipPlayer, setNewVipPlayer] = useState("");
   const [newVipTier, setNewVipTier] = useState<string>("");
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { toast } = useToast();
 
-  const filteredPlayers = mockVipPlayers.filter(player => {
+  const { data: vipStats, isLoading: statsLoading } = useQuery<VipStats>({
+    queryKey: ['/api/vip-stats']
+  });
+
+  const { data: vipPlayers = [], isLoading: playersLoading } = useQuery<Player[]>({
+    queryKey: ['/api/vip-players']
+  });
+
+  const { data: allPlayers = [] } = useQuery<Player[]>({
+    queryKey: ['/api/players']
+  });
+
+  const { data: benefits = [] } = useQuery<VipBenefit[]>({
+    queryKey: ['/api/vip-benefits']
+  });
+
+  const assignVipMutation = useMutation({
+    mutationFn: async ({ playerId, tier }: { playerId: string; tier: string }) => {
+      return apiRequest('POST', `/api/players/${playerId}/vip`, { tier, durationDays: 30 });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/vip-players'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/vip-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/players'] });
+      toast({
+        title: "VIP Atribuído",
+        description: `VIP ${newVipTier} atribuído com sucesso.`
+      });
+      setNewVipPlayer("");
+      setNewVipTier("");
+      setDialogOpen(false);
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Falha ao atribuir VIP.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const removeVipMutation = useMutation({
+    mutationFn: async (playerId: string) => {
+      return apiRequest('DELETE', `/api/players/${playerId}/vip`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/vip-players'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/vip-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/players'] });
+      toast({
+        title: "VIP Removido",
+        description: "O VIP do jogador foi removido."
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Falha ao remover VIP.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const filteredPlayers = vipPlayers.filter(player => {
     const matchesSearch = player.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesTier = filterTier === "all" || player.tier === filterTier;
+    const matchesTier = filterTier === "all" || player.vipTier?.toLowerCase() === filterTier.toLowerCase();
     return matchesSearch && matchesTier;
   });
 
-  const getTierBadge = (tier: string) => {
-    const colors = {
-      guerreiro: "bg-green-500 text-white border-0",
-      lorde: "bg-blue-500 text-white border-0",
-      mago: "bg-purple-500 text-white border-0"
+  const nonVipPlayers = allPlayers.filter(p => !p.vipTier);
+
+  const getTierBadge = (tier: string | null) => {
+    if (!tier) return null;
+    const tierLower = tier.toLowerCase();
+    const colors: Record<string, string> = {
+      guerreiro: "bg-green-500 dark:bg-green-600 text-white border-0",
+      lorde: "bg-blue-500 dark:bg-blue-600 text-white border-0",
+      mago: "bg-purple-500 dark:bg-purple-600 text-white border-0"
     };
     return (
-      <Badge className={`${colors[tier as keyof typeof colors]} text-xs`}>
+      <Badge className={`${colors[tierLower] || ''} text-xs`}>
         <Crown className="w-3 h-3 mr-1" />
-        {tier.charAt(0).toUpperCase() + tier.slice(1)}
+        {tier}
       </Badge>
     );
   };
@@ -61,25 +125,39 @@ export default function Vip() {
     if (!newVipPlayer || !newVipTier) {
       toast({
         title: "Erro",
-        description: "Preencha o nome do jogador e selecione um tier.",
+        description: "Selecione o jogador e o tier.",
         variant: "destructive"
       });
       return;
     }
-    toast({
-      title: "VIP Atribuído",
-      description: `${newVipPlayer} agora é VIP ${newVipTier}.`
-    });
-    setNewVipPlayer("");
-    setNewVipTier("");
+    assignVipMutation.mutate({ playerId: newVipPlayer, tier: newVipTier });
   };
 
-  const handleRemoveVip = (playerId: string, playerName: string) => {
-    toast({
-      title: "VIP Removido",
-      description: `O VIP de ${playerName} foi removido.`
-    });
+  const handleRemoveVip = (playerId: string) => {
+    removeVipMutation.mutate(playerId);
   };
+
+  const formatDate = (date: Date | string | null) => {
+    if (!date) return "-";
+    return format(new Date(date), "dd/MM/yyyy", { locale: ptBR });
+  };
+
+  const getBenefitsForTier = (tier: string) => {
+    return benefits.filter(b => b.tier.toLowerCase() === tier.toLowerCase() && b.active);
+  };
+
+  if (statsLoading) {
+    return (
+      <div className="p-6 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map(i => (
+            <Skeleton key={i} className="h-32" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -88,7 +166,7 @@ export default function Vip() {
           <h1 className="text-3xl font-bold">Gerenciamento VIP</h1>
           <p className="text-muted-foreground mt-1">Administração de benefícios VIP</p>
         </div>
-        <Dialog>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button data-testid="button-add-vip">
               <UserPlus className="w-4 h-4 mr-2" />
@@ -101,13 +179,19 @@ export default function Vip() {
             </DialogHeader>
             <div className="space-y-4 pt-4">
               <div>
-                <label className="text-sm font-medium mb-2 block">Nome do Jogador</label>
-                <Input
-                  placeholder="Digite o nome do jogador"
-                  value={newVipPlayer}
-                  onChange={(e) => setNewVipPlayer(e.target.value)}
-                  data-testid="input-vip-player-name"
-                />
+                <label className="text-sm font-medium mb-2 block">Jogador</label>
+                <Select value={newVipPlayer} onValueChange={setNewVipPlayer}>
+                  <SelectTrigger data-testid="select-vip-player">
+                    <SelectValue placeholder="Selecione o jogador" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {nonVipPlayers.map(player => (
+                      <SelectItem key={player.id} value={player.id}>
+                        {player.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="text-sm font-medium mb-2 block">Tier VIP</label>
@@ -116,14 +200,19 @@ export default function Vip() {
                     <SelectValue placeholder="Selecione o tier" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="guerreiro">VIP Guerreiro</SelectItem>
-                    <SelectItem value="lorde">VIP Lorde</SelectItem>
-                    <SelectItem value="mago">VIP Mago</SelectItem>
+                    <SelectItem value="Guerreiro">VIP Guerreiro</SelectItem>
+                    <SelectItem value="Lorde">VIP Lorde</SelectItem>
+                    <SelectItem value="Mago">VIP Mago</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <Button className="w-full" onClick={handleAssignVip} data-testid="button-confirm-vip">
-                Atribuir VIP
+              <Button 
+                className="w-full" 
+                onClick={handleAssignVip} 
+                disabled={assignVipMutation.isPending}
+                data-testid="button-confirm-vip"
+              >
+                {assignVipMutation.isPending ? "Atribuindo..." : "Atribuir VIP"}
               </Button>
             </div>
           </DialogContent>
@@ -133,22 +222,22 @@ export default function Vip() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
           title="Total VIPs"
-          value={mockVipStats.totalVips}
+          value={vipStats?.totalVips || 0}
           icon={Crown}
         />
         <StatCard
           title="VIP Guerreiro"
-          value={mockVipStats.guerreiros}
+          value={vipStats?.guerreiros || 0}
           icon={Users}
         />
         <StatCard
           title="VIP Lorde"
-          value={mockVipStats.lordes}
+          value={vipStats?.lordes || 0}
           icon={Users}
         />
         <StatCard
           title="VIP Mago"
-          value={mockVipStats.magos}
+          value={vipStats?.magos || 0}
           icon={Users}
         />
       </div>
@@ -156,18 +245,18 @@ export default function Vip() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <VipCard
           tier="guerreiro"
-          playerCount={mockVipStats.guerreiros}
-          onManage={() => console.log("Gerenciar Guerreiro")}
+          playerCount={vipStats?.guerreiros || 0}
+          benefits={getBenefitsForTier("Guerreiro").map(b => b.benefit)}
         />
         <VipCard
           tier="lorde"
-          playerCount={mockVipStats.lordes}
-          onManage={() => console.log("Gerenciar Lorde")}
+          playerCount={vipStats?.lordes || 0}
+          benefits={getBenefitsForTier("Lorde").map(b => b.benefit)}
         />
         <VipCard
           tier="mago"
-          playerCount={mockVipStats.magos}
-          onManage={() => console.log("Gerenciar Mago")}
+          playerCount={vipStats?.magos || 0}
+          benefits={getBenefitsForTier("Mago").map(b => b.benefit)}
         />
       </div>
 
@@ -202,37 +291,48 @@ export default function Vip() {
           </div>
         </div>
         <ScrollArea className="h-[400px]">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Jogador</TableHead>
-                <TableHead>Tier</TableHead>
-                <TableHead>Desde</TableHead>
-                <TableHead>Expira</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredPlayers.map((player) => (
-                <TableRow key={player.id}>
-                  <TableCell className="font-medium">{player.name}</TableCell>
-                  <TableCell>{getTierBadge(player.tier)}</TableCell>
-                  <TableCell className="text-muted-foreground">{player.since}</TableCell>
-                  <TableCell className="text-muted-foreground">{player.expires}</TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => handleRemoveVip(player.id, player.name)}
-                      data-testid={`button-remove-vip-${player.id}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
+          {playersLoading ? (
+            <div className="p-6 space-y-4">
+              {[1, 2, 3].map(i => (
+                <Skeleton key={i} className="h-12 w-full" />
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          ) : filteredPlayers.length === 0 ? (
+            <div className="p-6 text-center text-muted-foreground">
+              Nenhum jogador VIP encontrado
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Jogador</TableHead>
+                  <TableHead>Tier</TableHead>
+                  <TableHead>Expira</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredPlayers.map((player) => (
+                  <TableRow key={player.id}>
+                    <TableCell className="font-medium">{player.name}</TableCell>
+                    <TableCell>{getTierBadge(player.vipTier)}</TableCell>
+                    <TableCell className="text-muted-foreground">{formatDate(player.vipExpiresAt)}</TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => handleRemoveVip(player.id)}
+                        disabled={removeVipMutation.isPending}
+                        data-testid={`button-remove-vip-${player.id}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </ScrollArea>
       </Card>
     </div>

@@ -11,8 +11,9 @@ import {
   type SystemLog, type InsertSystemLog,
   type ServerSetting, type InsertServerSetting,
   type VipPricing, type InsertVipPricing,
+  type VipBenefit, type InsertVipBenefit,
   users, teams, guilds, players, objectives, transactions,
-  revenues, expenses, shopItems, systemLogs, serverSettings, vipPricing
+  revenues, expenses, shopItems, systemLogs, serverSettings, vipPricing, vipBenefits
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -97,6 +98,17 @@ export interface IStorage {
   // VIP Pricing
   getAllVipPricing(): Promise<VipPricing[]>;
   upsertVipPricing(pricing: InsertVipPricing): Promise<VipPricing>;
+  
+  // VIP Benefits
+  getAllVipBenefits(): Promise<VipBenefit[]>;
+  getVipBenefitsByTier(tier: string): Promise<VipBenefit[]>;
+  createVipBenefit(benefit: InsertVipBenefit): Promise<VipBenefit>;
+  updateVipBenefit(id: string, data: Partial<InsertVipBenefit>): Promise<VipBenefit | undefined>;
+  deleteVipBenefit(id: string): Promise<boolean>;
+  
+  // VIP Players
+  getVipPlayers(): Promise<Player[]>;
+  countVipPlayersByTier(tier: string): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -388,6 +400,42 @@ export class DatabaseStorage implements IStorage {
     }
     const [created] = await db.insert(vipPricing).values(pricing).returning();
     return created;
+  }
+
+  // VIP Benefits
+  async getAllVipBenefits(): Promise<VipBenefit[]> {
+    return db.select().from(vipBenefits);
+  }
+
+  async getVipBenefitsByTier(tier: string): Promise<VipBenefit[]> {
+    return db.select().from(vipBenefits).where(eq(vipBenefits.tier, tier));
+  }
+
+  async createVipBenefit(benefit: InsertVipBenefit): Promise<VipBenefit> {
+    const [created] = await db.insert(vipBenefits).values(benefit).returning();
+    return created;
+  }
+
+  async updateVipBenefit(id: string, data: Partial<InsertVipBenefit>): Promise<VipBenefit | undefined> {
+    const [updated] = await db.update(vipBenefits).set(data).where(eq(vipBenefits.id, id)).returning();
+    return updated;
+  }
+
+  async deleteVipBenefit(id: string): Promise<boolean> {
+    await db.delete(vipBenefits).where(eq(vipBenefits.id, id));
+    return true;
+  }
+
+  // VIP Players
+  async getVipPlayers(): Promise<Player[]> {
+    return db.select().from(players).where(sql`${players.vipTier} IS NOT NULL`);
+  }
+
+  async countVipPlayersByTier(tier: string): Promise<number> {
+    const result = await db.select({ count: sql<number>`count(*)` })
+      .from(players)
+      .where(eq(players.vipTier, tier));
+    return result[0]?.count || 0;
   }
 }
 

@@ -5,7 +5,7 @@ import {
   insertTeamSchema, insertGuildSchema, insertPlayerSchema,
   insertObjectiveSchema, insertTransactionSchema, insertRevenueSchema,
   insertExpenseSchema, insertShopItemSchema, insertSystemLogSchema,
-  insertServerSettingSchema, insertVipPricingSchema
+  insertServerSettingSchema, insertVipPricingSchema, insertVipBenefitSchema
 } from "@shared/schema";
 
 const MAX_GUILDS_PER_TEAM = 6;
@@ -38,6 +38,35 @@ export async function registerRoutes(
     }
   }
   await initializeVipPricing();
+
+  // Initialize VIP benefits if not exist
+  async function initializeVipBenefits() {
+    const existing = await storage.getAllVipBenefits();
+    if (existing.length === 0) {
+      // Guerreiro benefits
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Tag colorida no chat", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "/fly em areas seguras", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Kit cosmetico diario", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Prioridade na fila", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "1 home extra", active: true });
+      
+      // Lorde benefits
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Todos os beneficios Guerreiro", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Particulas personalizadas", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Pets cosmeticos", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "2 homes extras", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Comando /hat", active: true });
+      
+      // Mago benefits
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Todos os beneficios Lorde", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Todos os cosmeticos", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "5 homes extras", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Prefixo personalizado", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Acesso antecipado a eventos", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Canal exclusivo Discord", active: true });
+    }
+  }
+  await initializeVipBenefits();
 
   // === TEAMS ===
   app.get("/api/teams", async (req, res) => {
@@ -534,6 +563,127 @@ export async function registerRoutes(
       res.json(pricing);
     } catch (error) {
       res.status(500).json({ error: "Failed to save VIP pricing" });
+    }
+  });
+
+  // === VIP BENEFITS ===
+  app.get("/api/vip-benefits", async (req, res) => {
+    try {
+      const benefits = await storage.getAllVipBenefits();
+      res.json(benefits);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch VIP benefits" });
+    }
+  });
+
+  app.get("/api/vip-benefits/:tier", async (req, res) => {
+    try {
+      const benefits = await storage.getVipBenefitsByTier(req.params.tier);
+      res.json(benefits);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch VIP benefits" });
+    }
+  });
+
+  app.post("/api/vip-benefits", async (req, res) => {
+    try {
+      const parsed = insertVipBenefitSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+      const benefit = await storage.createVipBenefit(parsed.data);
+      res.json(benefit);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create VIP benefit" });
+    }
+  });
+
+  app.patch("/api/vip-benefits/:id", async (req, res) => {
+    try {
+      const benefit = await storage.updateVipBenefit(req.params.id, req.body);
+      if (!benefit) return res.status(404).json({ error: "Benefit not found" });
+      res.json(benefit);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update VIP benefit" });
+    }
+  });
+
+  app.delete("/api/vip-benefits/:id", async (req, res) => {
+    try {
+      await storage.deleteVipBenefit(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete VIP benefit" });
+    }
+  });
+
+  // === VIP PLAYERS ===
+  app.get("/api/vip-players", async (req, res) => {
+    try {
+      const players = await storage.getVipPlayers();
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch VIP players" });
+    }
+  });
+
+  app.get("/api/vip-stats", async (req, res) => {
+    try {
+      const vipPlayers = await storage.getVipPlayers();
+      const guerreiros = await storage.countVipPlayersByTier("Guerreiro");
+      const lordes = await storage.countVipPlayersByTier("Lorde");
+      const magos = await storage.countVipPlayersByTier("Mago");
+      
+      const pricing = await storage.getAllVipPricing();
+      const priceMap: Record<string, number> = {};
+      pricing.forEach(p => priceMap[p.tier] = p.price);
+      
+      const monthlyRevenue = 
+        (guerreiros * (priceMap["Guerreiro"] || 0)) +
+        (lordes * (priceMap["Lorde"] || 0)) +
+        (magos * (priceMap["Mago"] || 0));
+      
+      res.json({
+        totalVips: vipPlayers.length,
+        guerreiros,
+        lordes,
+        magos,
+        monthlyRevenue
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch VIP stats" });
+    }
+  });
+
+  // Assign VIP to player
+  app.post("/api/players/:id/vip", async (req, res) => {
+    try {
+      const { tier, durationDays } = req.body;
+      if (!tier) return res.status(400).json({ error: "VIP tier is required" });
+      
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + (durationDays || 30));
+      
+      const player = await storage.updatePlayer(req.params.id, {
+        vipTier: tier,
+        vipExpiresAt: expiresAt
+      });
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      res.json(player);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to assign VIP" });
+    }
+  });
+
+  // Remove VIP from player
+  app.delete("/api/players/:id/vip", async (req, res) => {
+    try {
+      const player = await storage.updatePlayer(req.params.id, {
+        vipTier: null,
+        vipExpiresAt: null
+      });
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      res.json(player);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to remove VIP" });
     }
   });
 

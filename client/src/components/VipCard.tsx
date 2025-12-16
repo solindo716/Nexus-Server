@@ -1,6 +1,4 @@
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Crown, Check, Users } from "lucide-react";
 
 type VipTier = 'guerreiro' | 'lorde' | 'mago';
@@ -8,52 +6,52 @@ type VipTier = 'guerreiro' | 'lorde' | 'mago';
 interface VipCardProps {
   tier: VipTier;
   playerCount: number;
-  onManage?: () => void;
+  benefits?: string[];
 }
 
 const tierConfig = {
   guerreiro: {
     name: 'VIP Guerreiro',
-    color: 'bg-green-500',
-    textColor: 'text-green-500',
-    benefits: [
-      '+2 slots de venda na loja',
-      '+20% recompensas diárias',
-      '1 item raro semanal',
-      'XP 1.2x',
-      'Fila prioritária'
+    color: 'bg-green-500 dark:bg-green-600',
+    textColor: 'text-green-500 dark:text-green-400',
+    defaultBenefits: [
+      'Tag colorida no chat',
+      '/fly em areas seguras',
+      'Kit cosmetico diario',
+      'Prioridade na fila',
+      '1 home extra'
     ]
   },
   lorde: {
     name: 'VIP Lorde',
-    color: 'bg-blue-500',
-    textColor: 'text-blue-500',
-    benefits: [
-      '+4 slots de venda na loja',
-      '+30% recompensas diárias',
-      '2 itens raros semanais',
-      'XP 1.5x',
-      'Tag colorida no chat',
-      'Bônus ao destruir Nexus'
+    color: 'bg-blue-500 dark:bg-blue-600',
+    textColor: 'text-blue-500 dark:text-blue-400',
+    defaultBenefits: [
+      'Todos os beneficios Guerreiro',
+      'Particulas personalizadas',
+      'Pets cosmeticos',
+      '2 homes extras',
+      'Comando /hat'
     ]
   },
   mago: {
     name: 'VIP Mago',
-    color: 'bg-purple-500',
-    textColor: 'text-purple-500',
-    benefits: [
-      '+6 slots de venda na loja',
-      '+80% recompensas diárias',
-      '3 itens raros semanais',
-      'XP 1.8x',
-      'Maior bônus de Nexus',
-      'Área VIP especial'
+    color: 'bg-purple-500 dark:bg-purple-600',
+    textColor: 'text-purple-500 dark:text-purple-400',
+    defaultBenefits: [
+      'Todos os beneficios Lorde',
+      'Todos os cosmeticos',
+      '5 homes extras',
+      'Prefixo personalizado',
+      'Acesso antecipado a eventos',
+      'Canal exclusivo Discord'
     ]
   }
 };
 
-export default function VipCard({ tier, playerCount, onManage }: VipCardProps) {
+export default function VipCard({ tier, playerCount, benefits }: VipCardProps) {
   const config = tierConfig[tier];
+  const displayBenefits = benefits && benefits.length > 0 ? benefits : config.defaultBenefits;
 
   return (
     <Card className="p-6 flex flex-col">
@@ -70,18 +68,14 @@ export default function VipCard({ tier, playerCount, onManage }: VipCardProps) {
         </div>
       </div>
 
-      <ul className="space-y-2 flex-1 mb-4">
-        {config.benefits.map((benefit, i) => (
+      <ul className="space-y-2 flex-1">
+        {displayBenefits.map((benefit, i) => (
           <li key={i} className="flex items-start gap-2 text-sm">
             <Check className={`w-4 h-4 mt-0.5 ${config.textColor}`} />
             <span>{benefit}</span>
           </li>
         ))}
       </ul>
-
-      <Button variant="outline" onClick={onManage} data-testid={`button-manage-vip-${tier}`}>
-        Gerenciar
-      </Button>
     </Card>
   );
 }

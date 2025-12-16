@@ -72,6 +72,8 @@ export const objectives = pgTable("objectives", {
   dimension: text("dimension").notNull().default("overworld"),
   healthPercent: integer("health_percent").notNull().default(100),
   active: boolean("active").notNull().default(true),
+  spawnedAt: timestamp("spawned_at").notNull().defaultNow(),
+  despawnAt: timestamp("despawn_at"),
   completedByGuildId: varchar("completed_by_guild_id").references(() => guilds.id),
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow()
@@ -178,6 +180,20 @@ export const vipPricing = pgTable("vip_pricing", {
 export const insertVipPricingSchema = createInsertSchema(vipPricing).omit({ id: true, updatedAt: true });
 export type InsertVipPricing = z.infer<typeof insertVipPricingSchema>;
 export type VipPricing = typeof vipPricing.$inferSelect;
+
+// Beneficios VIP
+export const vipBenefits = pgTable("vip_benefits", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tier: text("tier").notNull(),
+  benefit: text("benefit").notNull(),
+  description: text("description"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow()
+});
+
+export const insertVipBenefitSchema = createInsertSchema(vipBenefits).omit({ id: true, createdAt: true });
+export type InsertVipBenefit = z.infer<typeof insertVipBenefitSchema>;
+export type VipBenefit = typeof vipBenefits.$inferSelect;
 
 // Users for admin authentication
 export const users = pgTable("users", {
