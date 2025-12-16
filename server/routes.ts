@@ -228,6 +228,105 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/players/uuid/:uuid", async (req, res) => {
+    try {
+      const player = await storage.getPlayerByUuid(req.params.uuid);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      res.json(player);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch player" });
+    }
+  });
+
+  app.patch("/api/players/uuid/:uuid", async (req, res) => {
+    try {
+      const player = await storage.getPlayerByUuid(req.params.uuid);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      const updated = await storage.updatePlayer(player.id, req.body);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update player" });
+    }
+  });
+
+  app.patch("/api/players/uuid/:uuid/stats", async (req, res) => {
+    try {
+      const player = await storage.getPlayerByUuid(req.params.uuid);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      
+      const updates: any = {};
+      
+      if (req.body.incrementKills) {
+        updates.kills = (player.kills || 0) + req.body.incrementKills;
+      }
+      if (req.body.incrementDeaths) {
+        updates.deaths = (player.deaths || 0) + req.body.incrementDeaths;
+      }
+      if (req.body.addXp) {
+        updates.xp = (player.xp || 0) + req.body.addXp;
+      }
+      if (req.body.addMiningBlocks) {
+        updates.miningBlocks = (player.miningBlocks || 0) + req.body.addMiningBlocks;
+      }
+      if (req.body.addPoints) {
+        updates.points = (player.points || 0) + req.body.addPoints;
+      }
+      
+      const updated = await storage.updatePlayer(player.id, updates);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update player stats" });
+    }
+  });
+
+  app.post("/api/players/uuid/:uuid/vip", async (req, res) => {
+    try {
+      const player = await storage.getPlayerByUuid(req.params.uuid);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      
+      const { tier, durationDays } = req.body;
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + (durationDays || 30));
+      
+      const updated = await storage.updatePlayer(player.id, {
+        vipTier: tier,
+        vipExpiresAt: expiresAt
+      });
+      
+      await storage.createLog({ 
+        type: "vip", 
+        message: `VIP ${tier} set for player ${player.name} (${durationDays} days)`, 
+        outcome: "success" 
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to set VIP" });
+    }
+  });
+
+  app.delete("/api/players/uuid/:uuid/vip", async (req, res) => {
+    try {
+      const player = await storage.getPlayerByUuid(req.params.uuid);
+      if (!player) return res.status(404).json({ error: "Player not found" });
+      
+      await storage.updatePlayer(player.id, {
+        vipTier: null,
+        vipExpiresAt: null
+      });
+      
+      await storage.createLog({ 
+        type: "vip", 
+        message: `VIP removed from player ${player.name}`, 
+        outcome: "success" 
+      });
+      
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to remove VIP" });
+    }
+  });
+
   app.get("/api/players/:id", async (req, res) => {
     try {
       const player = await storage.getPlayer(req.params.id);
