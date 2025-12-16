@@ -43,27 +43,29 @@ export async function registerRoutes(
   async function initializeVipBenefits() {
     const existing = await storage.getAllVipBenefits();
     if (existing.length === 0) {
-      // Guerreiro benefits
-      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Tag colorida no chat", active: true });
-      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "/fly em areas seguras", active: true });
-      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Kit cosmetico diario", active: true });
-      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Prioridade na fila", active: true });
-      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "1 home extra", active: true });
+      // Guerreiro benefits (entrada)
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "+2 slots de venda na loja", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "+20% nas recompensas diarias", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "1 item raro semanal", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "XP 1.2x", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Fila prioritaria", active: true });
+      await storage.createVipBenefit({ tier: "Guerreiro", benefit: "Acesso a area VIP no spawn", active: true });
       
-      // Lorde benefits
-      await storage.createVipBenefit({ tier: "Lorde", benefit: "Todos os beneficios Guerreiro", active: true });
-      await storage.createVipBenefit({ tier: "Lorde", benefit: "Particulas personalizadas", active: true });
-      await storage.createVipBenefit({ tier: "Lorde", benefit: "Pets cosmeticos", active: true });
-      await storage.createVipBenefit({ tier: "Lorde", benefit: "2 homes extras", active: true });
-      await storage.createVipBenefit({ tier: "Lorde", benefit: "Comando /hat", active: true });
+      // Lorde benefits (intermediario)
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "+4 slots de venda", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "+30% nas recompensas diarias", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "2 itens raros semanais", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "XP 1.5x", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Tag colorida no chat", active: true });
+      await storage.createVipBenefit({ tier: "Lorde", benefit: "Bonus de coins ao destruir Nexus", active: true });
       
-      // Mago benefits
-      await storage.createVipBenefit({ tier: "Mago", benefit: "Todos os beneficios Lorde", active: true });
-      await storage.createVipBenefit({ tier: "Mago", benefit: "Todos os cosmeticos", active: true });
-      await storage.createVipBenefit({ tier: "Mago", benefit: "5 homes extras", active: true });
-      await storage.createVipBenefit({ tier: "Mago", benefit: "Prefixo personalizado", active: true });
-      await storage.createVipBenefit({ tier: "Mago", benefit: "Acesso antecipado a eventos", active: true });
-      await storage.createVipBenefit({ tier: "Mago", benefit: "Canal exclusivo Discord", active: true });
+      // Mago benefits (topo)
+      await storage.createVipBenefit({ tier: "Mago", benefit: "+6 slots de venda", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "+80% nas recompensas diarias", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "3 itens raros semanais", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "XP 1.8x", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Maior bonus de coins ao destruir Nexus", active: true });
+      await storage.createVipBenefit({ tier: "Mago", benefit: "Area VIP especial no spawn", active: true });
     }
   }
   await initializeVipBenefits();

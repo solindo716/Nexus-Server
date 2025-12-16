@@ -15,11 +15,12 @@ const tierConfig = {
     color: 'bg-green-500 dark:bg-green-600',
     textColor: 'text-green-500 dark:text-green-400',
     defaultBenefits: [
-      'Tag colorida no chat',
-      '/fly em areas seguras',
-      'Kit cosmetico diario',
-      'Prioridade na fila',
-      '1 home extra'
+      '+2 slots de venda na loja',
+      '+20% nas recompensas diarias',
+      '1 item raro semanal',
+      'XP 1.2x',
+      'Fila prioritaria',
+      'Acesso a area VIP no spawn'
     ]
   },
   lorde: {
@@ -27,11 +28,12 @@ const tierConfig = {
     color: 'bg-blue-500 dark:bg-blue-600',
     textColor: 'text-blue-500 dark:text-blue-400',
     defaultBenefits: [
-      'Todos os beneficios Guerreiro',
-      'Particulas personalizadas',
-      'Pets cosmeticos',
-      '2 homes extras',
-      'Comando /hat'
+      '+4 slots de venda',
+      '+30% nas recompensas diarias',
+      '2 itens raros semanais',
+      'XP 1.5x',
+      'Tag colorida no chat',
+      'Bonus de coins ao destruir Nexus'
     ]
   },
   mago: {
@@ -39,12 +41,12 @@ const tierConfig = {
     color: 'bg-purple-500 dark:bg-purple-600',
     textColor: 'text-purple-500 dark:text-purple-400',
     defaultBenefits: [
-      'Todos os beneficios Lorde',
-      'Todos os cosmeticos',
-      '5 homes extras',
-      'Prefixo personalizado',
-      'Acesso antecipado a eventos',
-      'Canal exclusivo Discord'
+      '+6 slots de venda',
+      '+80% nas recompensas diarias',
+      '3 itens raros semanais',
+      'XP 1.8x',
+      'Maior bonus de coins ao destruir Nexus',
+      'Area VIP especial no spawn'
     ]
   }
 };
