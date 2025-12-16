@@ -23,6 +23,7 @@ import {
   Settings,
   DollarSign
 } from "lucide-react";
+import nexusLogo from "@assets/logo_roxo_512_1765914942885.png";
 
 const mainItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -48,16 +49,16 @@ export default function AppSidebar() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="p-6 border-b border-sidebar-border">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-md bg-primary">
-            <Shield className="w-6 h-6 text-primary-foreground" />
-          </div>
-          <div>
-            <h1 className="font-bold text-lg">Nexus</h1>
-            <p className="text-xs text-muted-foreground">Painel Admin</p>
-          </div>
+      <SidebarHeader className="p-4 border-b border-sidebar-border">
+        <div className="flex items-center justify-center">
+          <img 
+            src={nexusLogo} 
+            alt="Nexus Server" 
+            className="h-16 w-auto object-contain"
+            data-testid="img-logo"
+          />
         </div>
+        <p className="text-xs text-muted-foreground text-center mt-1">Painel Admin</p>
       </SidebarHeader>
       
       <SidebarContent>

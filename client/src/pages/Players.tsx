@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,20 +8,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import PlayerRankingTable from "@/components/PlayerRankingTable";
-import { Search, Swords, Crown, Eye, Ban, Gift, Sun, Moon, Pickaxe, Target } from "lucide-react";
+import { Search, Swords, Crown, Eye, Ban, Gift, Sun, Moon, Pickaxe, Target, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-// todo: remove mock functionality
-const mockPlayers = [
-  { id: "1", name: "xKiller_Pro", level: 105, kills: 1247, deaths: 312, points: 4675, guild: "Cavaleiros do Sol", team: "Solar", vip: "mago", online: true, miningBlocks: 28456 },
-  { id: "2", name: "ShadowMaster", level: 89, kills: 1102, deaths: 445, points: 3285, guild: "Ordem da Lua", team: "Lunar", vip: "lorde", online: true, miningBlocks: 21340 },
-  { id: "3", name: "NexusDestroyer", level: 76, kills: 987, deaths: 523, points: 2320, guild: "Guardiões Solares", team: "Solar", vip: undefined, online: false, miningBlocks: 38920 },
-  { id: "4", name: "TheWarrior", level: 45, kills: 756, deaths: 612, points: 720, guild: "Sentinelas Lunares", team: "Lunar", vip: "guerreiro", online: true, miningBlocks: 45678 },
-  { id: "5", name: "NoobSlayer99", level: 32, kills: 534, deaths: 189, points: 1725, guild: "Ordem da Lua", team: "Lunar", vip: undefined, online: false, miningBlocks: 15890 },
-  { id: "6", name: "DragonKnight", level: 67, kills: 423, deaths: 298, points: 625, guild: "Filhos da Aurora", team: "Solar", vip: "guerreiro", online: true, miningBlocks: 32100 },
-  { id: "7", name: "PhantomBlade", level: 54, kills: 312, deaths: 156, points: 780, guild: undefined, team: undefined, vip: undefined, online: true, miningBlocks: 8450 }
-];
+import type { Player, Team, Guild } from "@shared/schema";
 
 export default function Players() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -28,10 +18,41 @@ export default function Players() {
   const [filterTeam, setFilterTeam] = useState<string>("all");
   const { toast } = useToast();
 
-  const filteredPlayers = mockPlayers.filter(player => {
+  const { data: players = [], isLoading } = useQuery<Player[]>({
+    queryKey: ["/api/players"]
+  });
+
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: ["/api/teams"]
+  });
+
+  const { data: guilds = [] } = useQuery<Guild[]>({
+    queryKey: ["/api/guilds"]
+  });
+
+  const solar = teams.find(t => t.name === "Solar");
+  const lunar = teams.find(t => t.name === "Lunar");
+
+  const getPlayerTeam = (player: Player) => {
+    if (!player.guildId) return null;
+    const guild = guilds.find(g => g.id === player.guildId);
+    if (!guild) return null;
+    if (guild.teamId === solar?.id) return "Solar";
+    if (guild.teamId === lunar?.id) return "Lunar";
+    return null;
+  };
+
+  const getPlayerGuild = (player: Player) => {
+    if (!player.guildId) return null;
+    const guild = guilds.find(g => g.id === player.guildId);
+    return guild?.name || null;
+  };
+
+  const filteredPlayers = players.filter(player => {
     const matchesSearch = player.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesVip = filterVip === "all" || (filterVip === "none" ? !player.vip : player.vip === filterVip);
-    const matchesTeam = filterTeam === "all" || player.team === filterTeam;
+    const matchesVip = filterVip === "all" || (filterVip === "none" ? !player.vipTier : player.vipTier === filterVip);
+    const team = getPlayerTeam(player);
+    const matchesTeam = filterTeam === "all" || team === filterTeam;
     return matchesSearch && matchesVip && matchesTeam;
   });
 
@@ -44,15 +65,15 @@ export default function Players() {
 
   const getVipBadge = (vip: string | null | undefined) => {
     if (!vip) return null;
-    const colors = {
-      guerreiro: "bg-green-500 text-white border-0",
-      lorde: "bg-blue-500 text-white border-0",
-      mago: "bg-purple-500 text-white border-0"
+    const colors: Record<string, string> = {
+      Guerreiro: "bg-green-500 text-white border-0",
+      Lorde: "bg-blue-500 text-white border-0",
+      Mago: "bg-purple-500 text-white border-0"
     };
     return (
-      <Badge className={`${colors[vip as keyof typeof colors]} text-xs`}>
+      <Badge className={`${colors[vip] || "bg-muted"} text-xs`}>
         <Crown className="w-3 h-3 mr-1" />
-        {vip.charAt(0).toUpperCase() + vip.slice(1)}
+        {vip}
       </Badge>
     );
   };
@@ -64,17 +85,24 @@ export default function Players() {
     });
   };
 
-  // Rankings ordenados
-  const topKills = [...mockPlayers].sort((a, b) => b.kills - a.kills);
-  const topKD = [...mockPlayers].sort((a, b) => (b.kills / Math.max(b.deaths, 1)) - (a.kills / Math.max(a.deaths, 1)));
-  const topMining = [...mockPlayers].sort((a, b) => b.miningBlocks - a.miningBlocks);
-  const topPoints = [...mockPlayers].sort((a, b) => b.points - a.points);
+  const topKills = [...players].sort((a, b) => b.kills - a.kills);
+  const topKD = [...players].sort((a, b) => (b.kills / Math.max(b.deaths, 1)) - (a.kills / Math.max(a.deaths, 1)));
+  const topMining = [...players].sort((a, b) => b.miningBlocks - a.miningBlocks);
+  const topPoints = [...players].sort((a, b) => b.points - a.points);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Jogadores</h1>
-        <p className="text-muted-foreground mt-1">Gerenciamento de jogadores e estatísticas</p>
+        <p className="text-muted-foreground mt-1">Gerenciamento de jogadores e estatisticas</p>
       </div>
 
       <Tabs defaultValue="all" className="space-y-6">
@@ -82,7 +110,7 @@ export default function Players() {
           <TabsTrigger value="all" data-testid="tab-all-players">Todos</TabsTrigger>
           <TabsTrigger value="kills" data-testid="tab-top-kills">Top Kills</TabsTrigger>
           <TabsTrigger value="kd" data-testid="tab-top-kd">Maior K/D</TabsTrigger>
-          <TabsTrigger value="mining" data-testid="tab-top-mining">Mineração</TabsTrigger>
+          <TabsTrigger value="mining" data-testid="tab-top-mining">Mineracao</TabsTrigger>
           <TabsTrigger value="points" data-testid="tab-top-points">Pontos</TabsTrigger>
         </TabsList>
 
@@ -91,7 +119,7 @@ export default function Players() {
             <div className="p-4 border-b flex items-center justify-between gap-4 flex-wrap">
               <h2 className="font-semibold flex items-center gap-2">
                 <Swords className="w-5 h-5" />
-                Lista de Jogadores
+                Lista de Jogadores ({players.length})
               </h2>
               <div className="flex items-center gap-4 flex-wrap">
                 <Select value={filterTeam} onValueChange={setFilterTeam}>
@@ -111,9 +139,9 @@ export default function Players() {
                   <SelectContent>
                     <SelectItem value="all">Todos VIPs</SelectItem>
                     <SelectItem value="none">Sem VIP</SelectItem>
-                    <SelectItem value="guerreiro">Guerreiro</SelectItem>
-                    <SelectItem value="lorde">Lorde</SelectItem>
-                    <SelectItem value="mago">Mago</SelectItem>
+                    <SelectItem value="Guerreiro">Guerreiro</SelectItem>
+                    <SelectItem value="Lorde">Lorde</SelectItem>
+                    <SelectItem value="Mago">Mago</SelectItem>
                   </SelectContent>
                 </Select>
                 <div className="relative">
@@ -137,69 +165,81 @@ export default function Players() {
                     <TableHead className="text-center">VIP</TableHead>
                     <TableHead className="text-right">Kills</TableHead>
                     <TableHead className="text-right">K/D</TableHead>
-                    <TableHead className="text-right">Mineração</TableHead>
+                    <TableHead className="text-right">Mineracao</TableHead>
                     <TableHead className="text-right">Pontos</TableHead>
                     <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
+                    <TableHead className="text-right">Acoes</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredPlayers.map((player) => (
-                    <TableRow key={player.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Badge className={`${getLevelColor(player.level)} text-xs`}>
-                            {player.level}
-                          </Badge>
-                          <span className="font-medium">{player.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {player.guild ? (
-                          <div className="flex items-center gap-2">
-                            {player.team === "Solar" ? (
-                              <Sun className="w-3 h-3 text-yellow-500" />
-                            ) : (
-                              <Moon className="w-3 h-3 text-purple-500" />
-                            )}
-                            <div>
-                              <p className="text-sm">{player.guild}</p>
-                              <p className="text-xs text-muted-foreground">{player.team}</p>
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-destructive">Sem guilda</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {getVipBadge(player.vip) || <span className="text-xs text-muted-foreground">-</span>}
-                      </TableCell>
-                      <TableCell className="text-right font-mono">{player.kills}</TableCell>
-                      <TableCell className="text-right font-mono">
-                        {(player.kills / Math.max(player.deaths, 1)).toFixed(2)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {player.miningBlocks.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-medium">{player.points.toLocaleString()}</TableCell>
-                      <TableCell className="text-center">
-                        <div className={`w-2 h-2 rounded-full mx-auto ${player.online ? 'bg-green-500' : 'bg-muted-foreground'}`} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button size="icon" variant="ghost" onClick={() => handleGiveReward(player.id)} data-testid={`button-reward-${player.id}`}>
-                            <Gift className="w-4 h-4" />
-                          </Button>
-                          <Button size="icon" variant="ghost" data-testid={`button-view-${player.id}`}>
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                          <Button size="icon" variant="ghost" data-testid={`button-ban-${player.id}`}>
-                            <Ban className="w-4 h-4" />
-                          </Button>
-                        </div>
+                  {filteredPlayers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
+                        Nenhum jogador encontrado
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    filteredPlayers.map((player) => {
+                      const team = getPlayerTeam(player);
+                      const guild = getPlayerGuild(player);
+                      return (
+                        <TableRow key={player.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Badge className={`${getLevelColor(player.level)} text-xs`}>
+                                {player.level}
+                              </Badge>
+                              <span className="font-medium">{player.name}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {guild ? (
+                              <div className="flex items-center gap-2">
+                                {team === "Solar" ? (
+                                  <Sun className="w-3 h-3 text-yellow-500" />
+                                ) : (
+                                  <Moon className="w-3 h-3 text-purple-500" />
+                                )}
+                                <div>
+                                  <p className="text-sm">{guild}</p>
+                                  <p className="text-xs text-muted-foreground">{team}</p>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-destructive">Sem guilda</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            {getVipBadge(player.vipTier) || <span className="text-xs text-muted-foreground">-</span>}
+                          </TableCell>
+                          <TableCell className="text-right font-mono">{player.kills}</TableCell>
+                          <TableCell className="text-right font-mono">
+                            {(player.kills / Math.max(player.deaths, 1)).toFixed(2)}
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            {player.miningBlocks.toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-right font-mono font-medium">{player.points.toLocaleString()}</TableCell>
+                          <TableCell className="text-center">
+                            <div className={`w-2 h-2 rounded-full mx-auto ${player.online ? 'bg-green-500' : 'bg-muted-foreground'}`} />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button size="icon" variant="ghost" onClick={() => handleGiveReward(player.id)} data-testid={`button-reward-${player.id}`}>
+                                <Gift className="w-4 h-4" />
+                              </Button>
+                              <Button size="icon" variant="ghost" data-testid={`button-view-${player.id}`}>
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              <Button size="icon" variant="ghost" data-testid={`button-ban-${player.id}`}>
+                                <Ban className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
                 </TableBody>
               </Table>
             </ScrollArea>
@@ -212,22 +252,26 @@ export default function Players() {
               <Swords className="w-5 h-5" />
               Ranking de Kills
             </h3>
-            <div className="space-y-3">
-              {topKills.map((player, i) => (
-                <div key={player.id} className="flex items-center justify-between p-3 border rounded-md">
-                  <div className="flex items-center gap-3">
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
-                      {i + 1}
-                    </span>
-                    <div>
-                      <p className="font-medium">{player.name}</p>
-                      <p className="text-xs text-muted-foreground">{player.guild || "Sem guilda"}</p>
+            {topKills.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">Nenhum jogador</p>
+            ) : (
+              <div className="space-y-3">
+                {topKills.slice(0, 10).map((player, i) => (
+                  <div key={player.id} className="flex items-center justify-between gap-4 p-3 border rounded-md">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="font-medium">{player.name}</p>
+                        <p className="text-xs text-muted-foreground">{getPlayerGuild(player) || "Sem guilda"}</p>
+                      </div>
                     </div>
+                    <span className="font-mono font-bold text-lg">{player.kills.toLocaleString()}</span>
                   </div>
-                  <span className="font-mono font-bold text-lg">{player.kills.toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </TabsContent>
 
@@ -237,22 +281,26 @@ export default function Players() {
               <Target className="w-5 h-5" />
               Ranking K/D (Kills / Deaths)
             </h3>
-            <div className="space-y-3">
-              {topKD.map((player, i) => (
-                <div key={player.id} className="flex items-center justify-between p-3 border rounded-md">
-                  <div className="flex items-center gap-3">
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
-                      {i + 1}
-                    </span>
-                    <div>
-                      <p className="font-medium">{player.name}</p>
-                      <p className="text-xs text-muted-foreground">{player.kills}K / {player.deaths}D</p>
+            {topKD.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">Nenhum jogador</p>
+            ) : (
+              <div className="space-y-3">
+                {topKD.slice(0, 10).map((player, i) => (
+                  <div key={player.id} className="flex items-center justify-between gap-4 p-3 border rounded-md">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="font-medium">{player.name}</p>
+                        <p className="text-xs text-muted-foreground">{player.kills}K / {player.deaths}D</p>
+                      </div>
                     </div>
+                    <span className="font-mono font-bold text-lg">{(player.kills / Math.max(player.deaths, 1)).toFixed(2)}</span>
                   </div>
-                  <span className="font-mono font-bold text-lg">{(player.kills / Math.max(player.deaths, 1)).toFixed(2)}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </TabsContent>
 
@@ -260,24 +308,28 @@ export default function Players() {
           <Card className="p-6">
             <h3 className="font-semibold mb-4 flex items-center gap-2">
               <Pickaxe className="w-5 h-5" />
-              Ranking de Mineração
+              Ranking de Mineracao
             </h3>
-            <div className="space-y-3">
-              {topMining.map((player, i) => (
-                <div key={player.id} className="flex items-center justify-between p-3 border rounded-md">
-                  <div className="flex items-center gap-3">
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
-                      {i + 1}
-                    </span>
-                    <div>
-                      <p className="font-medium">{player.name}</p>
-                      <p className="text-xs text-muted-foreground">{player.guild || "Sem guilda"}</p>
+            {topMining.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">Nenhum jogador</p>
+            ) : (
+              <div className="space-y-3">
+                {topMining.slice(0, 10).map((player, i) => (
+                  <div key={player.id} className="flex items-center justify-between gap-4 p-3 border rounded-md">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="font-medium">{player.name}</p>
+                        <p className="text-xs text-muted-foreground">{getPlayerGuild(player) || "Sem guilda"}</p>
+                      </div>
                     </div>
+                    <span className="font-mono font-bold text-lg">{player.miningBlocks.toLocaleString()}</span>
                   </div>
-                  <span className="font-mono font-bold text-lg">{player.miningBlocks.toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </TabsContent>
 
@@ -287,22 +339,26 @@ export default function Players() {
               <Crown className="w-5 h-5" />
               Ranking de Pontos Individuais
             </h3>
-            <div className="space-y-3">
-              {topPoints.map((player, i) => (
-                <div key={player.id} className="flex items-center justify-between p-3 border rounded-md">
-                  <div className="flex items-center gap-3">
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
-                      {i + 1}
-                    </span>
-                    <div>
-                      <p className="font-medium">{player.name}</p>
-                      <p className="text-xs text-muted-foreground">{player.guild || "Sem guilda"}</p>
+            {topPoints.length === 0 ? (
+              <p className="text-muted-foreground text-center py-8">Nenhum jogador</p>
+            ) : (
+              <div className="space-y-3">
+                {topPoints.slice(0, 10).map((player, i) => (
+                  <div key={player.id} className="flex items-center justify-between gap-4 p-3 border rounded-md">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold ${i === 0 ? 'bg-yellow-500 text-white' : i === 1 ? 'bg-gray-400 text-white' : i === 2 ? 'bg-orange-600 text-white' : 'bg-muted'}`}>
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="font-medium">{player.name}</p>
+                        <p className="text-xs text-muted-foreground">{getPlayerGuild(player) || "Sem guilda"}</p>
+                      </div>
                     </div>
+                    <span className="font-mono font-bold text-lg">{player.points.toLocaleString()}</span>
                   </div>
-                  <span className="font-mono font-bold text-lg">{player.points.toLocaleString()}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </TabsContent>
       </Tabs>

@@ -1,47 +1,16 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import TeamCard from "@/components/TeamCard";
-import GuildCard from "@/components/GuildCard";
-import { Sun, Moon, Users, Shield, Trophy, Zap, Settings, Save } from "lucide-react";
+import { Sun, Moon, Users, Shield, Trophy, Settings, Save, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Team, Guild, ServerSetting } from "@shared/schema";
 
-// Times fixos: Solar e Lunar
-const teamsData = {
-  solar: {
-    name: "Solar",
-    icon: Sun,
-    color: "from-yellow-500 to-orange-500",
-    points: 45800,
-    members: 38,
-    guilds: [
-      { name: "Cavaleiros do Sol", level: 5, members: 12, coins: 8450000, nexusHealth: 13000, maxNexusHealth: 13000, shieldActive: true },
-      { name: "Guardiões Solares", level: 4, members: 10, coins: 3200000, nexusHealth: 6500, maxNexusHealth: 9000 },
-      { name: "Filhos da Aurora", level: 3, members: 8, coins: 890000, nexusHealth: 4200, maxNexusHealth: 6000 },
-      { name: "Legião Dourada", level: 2, members: 6, coins: 320000, nexusHealth: 3800, maxNexusHealth: 4000 }
-    ]
-  },
-  lunar: {
-    name: "Lunar",
-    icon: Moon,
-    color: "from-purple-500 to-indigo-500",
-    points: 38200,
-    members: 32,
-    guilds: [
-      { name: "Ordem da Lua", level: 4, members: 10, coins: 4200000, nexusHealth: 8500, maxNexusHealth: 9000, shieldActive: true },
-      { name: "Sentinelas Lunares", level: 3, members: 8, coins: 1890000, nexusHealth: 5200, maxNexusHealth: 6000 },
-      { name: "Filhos da Noite", level: 2, members: 6, coins: 450000, nexusHealth: 3800, maxNexusHealth: 4000, hasDebt: true },
-      { name: "Sombras Prateadas", level: 2, members: 5, coins: 280000, nexusHealth: 3500, maxNexusHealth: 4000 }
-    ]
-  }
-};
-
-// Configurações de ações de times
 const defaultTeamActions = {
   canCreateGuild: true,
   canDeclareWar: true,
@@ -57,12 +26,73 @@ export default function Teams() {
   const [teamActions, setTeamActions] = useState(defaultTeamActions);
   const { toast } = useToast();
 
+  const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/teams"]
+  });
+
+  const { data: guilds = [] } = useQuery<Guild[]>({
+    queryKey: ["/api/guilds"]
+  });
+
+  const { data: settings = [] } = useQuery<ServerSetting[]>({
+    queryKey: ["/api/settings"]
+  });
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: async (data: typeof teamActions) => {
+      await apiRequest("POST", "/api/settings", {
+        category: "teams",
+        key: "actions",
+        value: data
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
+      toast({
+        title: "Configuracoes Salvas",
+        description: "As configuracoes de times foram atualizadas."
+      });
+    }
+  });
+
   const handleSaveConfig = () => {
-    toast({
-      title: "Configurações Salvas",
-      description: "As configurações de times foram atualizadas."
-    });
+    saveSettingsMutation.mutate(teamActions);
   };
+
+  const solar = teams.find(t => t.name === "Solar");
+  const lunar = teams.find(t => t.name === "Lunar");
+
+  const solarGuilds = guilds.filter(g => g.teamId === solar?.id);
+  const lunarGuilds = guilds.filter(g => g.teamId === lunar?.id);
+
+  const teamsData = [
+    {
+      key: "solar",
+      name: "Solar",
+      icon: Sun,
+      color: "from-yellow-500 to-orange-500",
+      points: solar?.points || 0,
+      teamGuilds: solarGuilds,
+      isLeader: (solar?.points || 0) >= (lunar?.points || 0)
+    },
+    {
+      key: "lunar",
+      name: "Lunar",
+      icon: Moon,
+      color: "from-purple-500 to-indigo-500",
+      points: lunar?.points || 0,
+      teamGuilds: lunarGuilds,
+      isLeader: (lunar?.points || 0) > (solar?.points || 0)
+    }
+  ];
+
+  if (teamsLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -72,21 +102,21 @@ export default function Teams() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {Object.entries(teamsData).map(([key, team], i) => (
-          <Card key={key} className="overflow-hidden">
+        {teamsData.map((team) => (
+          <Card key={team.key} className="overflow-hidden">
             <div className={`p-4 bg-gradient-to-r ${team.color}`}>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-3">
                   <team.icon className="w-8 h-8 text-white" />
                   <div>
                     <h2 className="text-xl font-bold text-white">{team.name}</h2>
-                    <p className="text-white/80 text-sm">{team.guilds.length}/6 guildas</p>
+                    <p className="text-white/80 text-sm">{team.teamGuilds.length}/6 guildas</p>
                   </div>
                 </div>
-                {i === 0 && (
+                {team.isLeader && (
                   <Badge className="bg-white/20 text-white border-0">
                     <Trophy className="w-3 h-3 mr-1" />
-                    Líder
+                    Lider
                   </Badge>
                 )}
               </div>
@@ -98,12 +128,12 @@ export default function Teams() {
                   <p className="text-xs text-muted-foreground">Pontos</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{team.members}</p>
-                  <p className="text-xs text-muted-foreground">Membros</p>
+                  <p className="text-2xl font-bold">{team.teamGuilds.length}</p>
+                  <p className="text-xs text-muted-foreground">Guildas</p>
                 </div>
                 <div>
-                  <p className="text-2xl font-bold">{team.guilds.length}</p>
-                  <p className="text-xs text-muted-foreground">Guildas</p>
+                  <p className="text-2xl font-bold">0</p>
+                  <p className="text-xs text-muted-foreground">Membros</p>
                 </div>
               </div>
               
@@ -113,20 +143,26 @@ export default function Teams() {
                   Guildas do Time
                 </h3>
                 <ScrollArea className="h-[200px]">
-                  <div className="space-y-2">
-                    {team.guilds.map((guild, gi) => (
-                      <div key={gi} className="p-3 border rounded-md">
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-sm">{guild.name}</span>
-                          <Badge variant="secondary" className="text-xs">Nv. {guild.level}</Badge>
+                  {team.teamGuilds.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-8">
+                      Nenhuma guilda neste time
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {team.teamGuilds.map((guild) => (
+                        <div key={guild.id} className="p-3 border rounded-md">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-medium text-sm">{guild.name}</span>
+                            <Badge variant="secondary" className="text-xs">Nv. {guild.level}</Badge>
+                          </div>
+                          <div className="flex items-center justify-between mt-1 text-xs text-muted-foreground">
+                            <span>Nexus: {guild.nexusHealth}/{guild.maxNexusHealth}</span>
+                            <span>{(guild.coins / 1000000).toFixed(2)}M coins</span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between mt-1 text-xs text-muted-foreground">
-                          <span>{guild.members} membros</span>
-                          <span>{(guild.coins / 1000000).toFixed(2)}M coins</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </ScrollArea>
               </div>
             </div>
@@ -137,11 +173,11 @@ export default function Teams() {
       <Card className="p-6">
         <h3 className="font-semibold mb-4 flex items-center gap-2">
           <Settings className="w-5 h-5" />
-          Configurações de Times
+          Configuracoes de Times
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <div className="space-y-4">
-            <h4 className="text-sm font-medium text-muted-foreground">Permissões</h4>
+            <h4 className="text-sm font-medium text-muted-foreground">Permissoes</h4>
             <div className="flex items-center justify-between">
               <span className="text-sm">Criar Guilda</span>
               <Switch
@@ -159,7 +195,7 @@ export default function Teams() {
               />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-sm">Formar Aliança</span>
+              <span className="text-sm">Formar Alianca</span>
               <Switch
                 checked={teamActions.canFormAlliance}
                 onCheckedChange={(v) => setTeamActions({ ...teamActions, canFormAlliance: v })}
@@ -171,7 +207,7 @@ export default function Teams() {
           <div className="space-y-4">
             <h4 className="text-sm font-medium text-muted-foreground">Limites</h4>
             <div>
-              <label className="text-sm mb-1 block">Máximo de Guildas</label>
+              <label className="text-sm mb-1 block">Maximo de Guildas</label>
               <Input
                 type="number"
                 value={teamActions.maxGuilds}
@@ -181,7 +217,7 @@ export default function Teams() {
               />
             </div>
             <div>
-              <label className="text-sm mb-1 block">Duração do Buff (horas)</label>
+              <label className="text-sm mb-1 block">Duracao do Buff (horas)</label>
               <Input
                 type="number"
                 value={teamActions.buffDuration}
@@ -203,9 +239,9 @@ export default function Teams() {
           </div>
 
           <div className="space-y-4">
-            <h4 className="text-sm font-medium text-muted-foreground">Recompensas Diárias</h4>
+            <h4 className="text-sm font-medium text-muted-foreground">Recompensas Diarias</h4>
             <div>
-              <label className="text-sm mb-1 block">Time Líder (coins)</label>
+              <label className="text-sm mb-1 block">Time Lider (coins)</label>
               <Input
                 type="number"
                 value={teamActions.dailyRewardLeader}
@@ -227,9 +263,18 @@ export default function Teams() {
           </div>
         </div>
 
-        <Button onClick={handleSaveConfig} className="mt-6" data-testid="button-save-team-config">
-          <Save className="w-4 h-4 mr-2" />
-          Salvar Configurações
+        <Button 
+          onClick={handleSaveConfig} 
+          className="mt-6" 
+          disabled={saveSettingsMutation.isPending}
+          data-testid="button-save-team-config"
+        >
+          {saveSettingsMutation.isPending ? (
+            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+          ) : (
+            <Save className="w-4 h-4 mr-2" />
+          )}
+          Salvar Configuracoes
         </Button>
       </Card>
     </div>

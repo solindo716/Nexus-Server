@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,21 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import GuildCard from "@/components/GuildCard";
-import { Search, Shield, Users, Coins, AlertTriangle, Eye, Settings, Save, Sun, Moon } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Search, Shield, Users, Coins, AlertTriangle, Eye, Settings, Save, Sun, Moon, Plus, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Team, Guild } from "@shared/schema";
 
-// todo: remove mock functionality - Max 6 guildas por time
-const mockGuilds = [
-  { id: "1", name: "Cavaleiros do Sol", team: "Solar", level: 5, members: 12, maxMembers: 15, coins: 8450000, nexusHealth: 13000, maxNexusHealth: 13000, shieldActive: true, shieldExpires: "2024-12-18 14:30", debt: 0 },
-  { id: "2", name: "Guardiões Solares", team: "Solar", level: 4, members: 10, maxMembers: 12, coins: 3200000, nexusHealth: 6500, maxNexusHealth: 9000, shieldActive: false, debt: 0 },
-  { id: "3", name: "Filhos da Aurora", team: "Solar", level: 3, members: 8, maxMembers: 10, coins: 890000, nexusHealth: 4200, maxNexusHealth: 6000, shieldActive: false, debt: 450000 },
-  { id: "4", name: "Ordem da Lua", team: "Lunar", level: 4, members: 10, maxMembers: 12, coins: 4200000, nexusHealth: 8500, maxNexusHealth: 9000, shieldActive: true, debt: 0 },
-  { id: "5", name: "Sentinelas Lunares", team: "Lunar", level: 3, members: 8, maxMembers: 10, coins: 1890000, nexusHealth: 5200, maxNexusHealth: 6000, shieldActive: false, debt: 0 },
-  { id: "6", name: "Filhos da Noite", team: "Lunar", level: 2, members: 6, maxMembers: 8, coins: 450000, nexusHealth: 3800, maxNexusHealth: 4000, shieldActive: false, debt: 280000 }
-];
-
-// Configurações de ações de guildas
 const defaultGuildActions = {
   canUpgradeBase: true,
   canBuyShield: true,
@@ -41,30 +33,164 @@ export default function Guilds() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterTeam, setFilterTeam] = useState<string>("all");
   const [guildActions, setGuildActions] = useState(defaultGuildActions);
+  const [newGuildName, setNewGuildName] = useState("");
+  const [newGuildTeam, setNewGuildTeam] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { toast } = useToast();
 
-  const filteredGuilds = mockGuilds.filter(guild => {
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: ["/api/teams"]
+  });
+
+  const { data: guilds = [], isLoading } = useQuery<Guild[]>({
+    queryKey: ["/api/guilds"]
+  });
+
+  const createGuildMutation = useMutation({
+    mutationFn: async (data: { name: string; teamId: string }) => {
+      return apiRequest("POST", "/api/guilds", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/guilds"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/dashboard"] });
+      toast({
+        title: "Guilda Criada",
+        description: `A guilda "${newGuildName}" foi criada com sucesso.`
+      });
+      setNewGuildName("");
+      setNewGuildTeam("");
+      setDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Erro",
+        description: error.message || "Erro ao criar guilda",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const forgiveDebtMutation = useMutation({
+    mutationFn: async (guildId: string) => {
+      return apiRequest("PATCH", `/api/guilds/${guildId}`, { debt: 0 });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/guilds"] });
+      toast({
+        title: "Divida Perdoada",
+        description: "A divida da guilda foi perdoada."
+      });
+    }
+  });
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: async (data: typeof guildActions) => {
+      await apiRequest("POST", "/api/settings", {
+        category: "guilds",
+        key: "actions",
+        value: data
+      });
+    },
+    onSuccess: () => {
+      toast({
+        title: "Configuracoes Salvas",
+        description: "As configuracoes de guildas foram atualizadas."
+      });
+    }
+  });
+
+  const solar = teams.find(t => t.name === "Solar");
+  const lunar = teams.find(t => t.name === "Lunar");
+
+  const filteredGuilds = guilds.filter(guild => {
     const matchesSearch = guild.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesTeam = filterTeam === "all" || guild.team === filterTeam;
+    const teamName = guild.teamId === solar?.id ? "Solar" : "Lunar";
+    const matchesTeam = filterTeam === "all" || teamName === filterTeam;
     return matchesSearch && matchesTeam;
   });
 
-  const solarGuilds = mockGuilds.filter(g => g.team === "Solar").length;
-  const lunarGuilds = mockGuilds.filter(g => g.team === "Lunar").length;
-  const guildsWithDebt = mockGuilds.filter(g => g.debt > 0);
+  const solarGuilds = guilds.filter(g => g.teamId === solar?.id).length;
+  const lunarGuilds = guilds.filter(g => g.teamId === lunar?.id).length;
+  const guildsWithDebt = guilds.filter(g => g.debt > 0);
 
   const handleSaveConfig = () => {
-    toast({
-      title: "Configurações Salvas",
-      description: "As configurações de guildas foram atualizadas."
-    });
+    saveSettingsMutation.mutate(guildActions);
   };
+
+  const handleCreateGuild = () => {
+    if (!newGuildName || !newGuildTeam) {
+      toast({
+        title: "Erro",
+        description: "Preencha todos os campos",
+        variant: "destructive"
+      });
+      return;
+    }
+    createGuildMutation.mutate({ name: newGuildName, teamId: newGuildTeam });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Guildas</h1>
-        <p className="text-muted-foreground mt-1">Gerenciamento de guildas e Nexus (máx. 6 por time)</p>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-bold">Guildas</h1>
+          <p className="text-muted-foreground mt-1">Gerenciamento de guildas e Nexus (max. 6 por time)</p>
+        </div>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button data-testid="button-create-guild">
+              <Plus className="w-4 h-4 mr-2" />
+              Nova Guilda
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Criar Nova Guilda</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div>
+                <label className="text-sm mb-1 block">Nome da Guilda</label>
+                <Input
+                  value={newGuildName}
+                  onChange={(e) => setNewGuildName(e.target.value)}
+                  placeholder="Digite o nome..."
+                  data-testid="input-new-guild-name"
+                />
+              </div>
+              <div>
+                <label className="text-sm mb-1 block">Time</label>
+                <Select value={newGuildTeam} onValueChange={setNewGuildTeam}>
+                  <SelectTrigger data-testid="select-new-guild-team">
+                    <SelectValue placeholder="Selecione o time" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {solar && <SelectItem value={solar.id}>Solar ({solarGuilds}/6)</SelectItem>}
+                    {lunar && <SelectItem value={lunar.id}>Lunar ({lunarGuilds}/6)</SelectItem>}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button 
+                onClick={handleCreateGuild} 
+                className="w-full"
+                disabled={createGuildMutation.isPending}
+                data-testid="button-confirm-create-guild"
+              >
+                {createGuildMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : null}
+                Criar Guilda
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -90,7 +216,7 @@ export default function Guilds() {
           <div className="flex items-center gap-3">
             <Shield className="w-8 h-8 text-blue-500" />
             <div>
-              <p className="text-2xl font-bold">{mockGuilds.filter(g => g.shieldActive).length}</p>
+              <p className="text-2xl font-bold">{guilds.filter(g => g.shieldActive).length}</p>
               <p className="text-xs text-muted-foreground">Com Escudo</p>
             </div>
           </div>
@@ -100,7 +226,7 @@ export default function Guilds() {
             <AlertTriangle className="w-8 h-8 text-red-500" />
             <div>
               <p className="text-2xl font-bold">{guildsWithDebt.length}</p>
-              <p className="text-xs text-muted-foreground">Em Dívida</p>
+              <p className="text-xs text-muted-foreground">Em Divida</p>
             </div>
           </div>
         </Card>
@@ -109,8 +235,8 @@ export default function Guilds() {
       <Tabs defaultValue="list" className="space-y-6">
         <TabsList>
           <TabsTrigger value="list" data-testid="tab-guilds-list">Lista de Guildas</TabsTrigger>
-          <TabsTrigger value="debts" data-testid="tab-guilds-debts">Dívidas ({guildsWithDebt.length})</TabsTrigger>
-          <TabsTrigger value="config" data-testid="tab-guilds-config">Configurações</TabsTrigger>
+          <TabsTrigger value="debts" data-testid="tab-guilds-debts">Dividas ({guildsWithDebt.length})</TabsTrigger>
+          <TabsTrigger value="config" data-testid="tab-guilds-config">Configuracoes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="space-y-4">
@@ -149,80 +275,84 @@ export default function Guilds() {
                   <TableRow>
                     <TableHead>Guilda</TableHead>
                     <TableHead>Time</TableHead>
-                    <TableHead className="text-center">Nível</TableHead>
-                    <TableHead className="text-center">Membros</TableHead>
+                    <TableHead className="text-center">Nivel</TableHead>
                     <TableHead>Nexus</TableHead>
                     <TableHead className="text-right">Coins</TableHead>
                     <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
+                    <TableHead className="text-right">Acoes</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredGuilds.map((guild) => (
-                    <TableRow key={guild.id}>
-                      <TableCell>
-                        <span className="font-medium">{guild.name}</span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className={guild.team === "Solar" ? "bg-yellow-500/20 text-yellow-600" : "bg-purple-500/20 text-purple-600"}>
-                          {guild.team === "Solar" ? <Sun className="w-3 h-3 mr-1" /> : <Moon className="w-3 h-3 mr-1" />}
-                          {guild.team}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge variant="secondary">{guild.level}</Badge>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <span className="flex items-center justify-center gap-1">
-                          <Users className="w-3 h-3" />
-                          {guild.members}/{guild.maxMembers}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="w-32">
-                          <Progress 
-                            value={(guild.nexusHealth / guild.maxNexusHealth) * 100} 
-                            className="h-2"
-                          />
-                          <p className="text-xs text-muted-foreground mt-1 font-mono">
-                            {guild.nexusHealth.toLocaleString()}/{guild.maxNexusHealth.toLocaleString()}
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        <span className="flex items-center justify-end gap-1">
-                          <Coins className="w-3 h-3 text-yellow-500" />
-                          {(guild.coins / 1000000).toFixed(2)}M
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
-                          {guild.shieldActive && (
-                            <Badge variant="outline" className="text-xs text-blue-500 border-blue-500">
-                              <Shield className="w-3 h-3 mr-1" />
-                              Escudo
-                            </Badge>
-                          )}
-                          {guild.debt > 0 && (
-                            <Badge variant="destructive" className="text-xs">
-                              <AlertTriangle className="w-3 h-3 mr-1" />
-                              Dívida
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button size="icon" variant="ghost" data-testid={`button-view-guild-${guild.id}`}>
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                          <Button size="icon" variant="ghost" data-testid={`button-settings-guild-${guild.id}`}>
-                            <Settings className="w-4 h-4" />
-                          </Button>
-                        </div>
+                  {filteredGuilds.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                        Nenhuma guilda encontrada
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    filteredGuilds.map((guild) => {
+                      const teamName = guild.teamId === solar?.id ? "Solar" : "Lunar";
+                      return (
+                        <TableRow key={guild.id}>
+                          <TableCell>
+                            <span className="font-medium">{guild.name}</span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className={teamName === "Solar" ? "bg-yellow-500/20 text-yellow-600" : "bg-purple-500/20 text-purple-600"}>
+                              {teamName === "Solar" ? <Sun className="w-3 h-3 mr-1" /> : <Moon className="w-3 h-3 mr-1" />}
+                              {teamName}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant="secondary">{guild.level}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="w-32">
+                              <Progress 
+                                value={(guild.nexusHealth / guild.maxNexusHealth) * 100} 
+                                className="h-2"
+                              />
+                              <p className="text-xs text-muted-foreground mt-1 font-mono">
+                                {guild.nexusHealth.toLocaleString()}/{guild.maxNexusHealth.toLocaleString()}
+                              </p>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-mono">
+                            <span className="flex items-center justify-end gap-1">
+                              <Coins className="w-3 h-3 text-yellow-500" />
+                              {(guild.coins / 1000000).toFixed(2)}M
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <div className="flex items-center justify-center gap-2 flex-wrap">
+                              {guild.shieldActive && (
+                                <Badge variant="outline" className="text-xs text-blue-500 border-blue-500">
+                                  <Shield className="w-3 h-3 mr-1" />
+                                  Escudo
+                                </Badge>
+                              )}
+                              {guild.debt > 0 && (
+                                <Badge variant="destructive" className="text-xs">
+                                  <AlertTriangle className="w-3 h-3 mr-1" />
+                                  Divida
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button size="icon" variant="ghost" data-testid={`button-view-guild-${guild.id}`}>
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                              <Button size="icon" variant="ghost" data-testid={`button-settings-guild-${guild.id}`}>
+                                <Settings className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
                 </TableBody>
               </Table>
             </ScrollArea>
@@ -233,35 +363,45 @@ export default function Guilds() {
           <Card className="p-6">
             <h3 className="font-semibold mb-4 flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-destructive" />
-              Guildas em Dívida (não vencem até serem pagas)
+              Guildas em Divida (nao vencem ate serem pagas)
             </h3>
             {guildsWithDebt.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">Nenhuma guilda em dívida</p>
+              <p className="text-muted-foreground text-center py-8">Nenhuma guilda em divida</p>
             ) : (
               <div className="space-y-4">
-                {guildsWithDebt.map(guild => (
-                  <div key={guild.id} className="flex items-center justify-between p-4 border rounded-md">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{guild.name}</span>
-                        <Badge variant="secondary" className={guild.team === "Solar" ? "bg-yellow-500/20 text-yellow-600" : "bg-purple-500/20 text-purple-600"}>
-                          {guild.team}
-                        </Badge>
+                {guildsWithDebt.map(guild => {
+                  const teamName = guild.teamId === solar?.id ? "Solar" : "Lunar";
+                  return (
+                    <div key={guild.id} className="flex items-center justify-between gap-4 p-4 border rounded-md flex-wrap">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium">{guild.name}</span>
+                          <Badge variant="secondary" className={teamName === "Solar" ? "bg-yellow-500/20 text-yellow-600" : "bg-purple-500/20 text-purple-600"}>
+                            {teamName}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          Divida permanece ate ser paga
+                        </p>
                       </div>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        Dívida permanece até ser paga
-                      </p>
+                      <div className="text-right">
+                        <p className="text-xl font-bold font-mono text-destructive">
+                          {guild.debt.toLocaleString()} coins
+                        </p>
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
+                          className="mt-2"
+                          onClick={() => forgiveDebtMutation.mutate(guild.id)}
+                          disabled={forgiveDebtMutation.isPending}
+                          data-testid={`button-forgive-${guild.id}`}
+                        >
+                          Perdoar Divida
+                        </Button>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-xl font-bold font-mono text-destructive">
-                        {guild.debt.toLocaleString()} coins
-                      </p>
-                      <Button size="sm" variant="outline" className="mt-2" data-testid={`button-forgive-${guild.id}`}>
-                        Perdoar Dívida
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -271,11 +411,11 @@ export default function Guilds() {
           <Card className="p-6">
             <h3 className="font-semibold mb-4 flex items-center gap-2">
               <Settings className="w-5 h-5" />
-              Configurações de Ações de Guildas
+              Configuracoes de Acoes de Guildas
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               <div className="space-y-4">
-                <h4 className="text-sm font-medium text-muted-foreground">Permissões</h4>
+                <h4 className="text-sm font-medium text-muted-foreground">Permissoes</h4>
                 <div className="flex items-center justify-between">
                   <span className="text-sm">Upgrade de Base</span>
                   <Switch
@@ -364,11 +504,11 @@ export default function Guilds() {
             </div>
 
             <div className="mt-6">
-              <h4 className="text-sm font-medium text-muted-foreground mb-4">Máximo de Membros por Nível</h4>
+              <h4 className="text-sm font-medium text-muted-foreground mb-4">Maximo de Membros por Nivel</h4>
               <div className="grid grid-cols-5 gap-4">
                 {guildActions.maxMembersPerLevel.map((max, i) => (
                   <div key={i}>
-                    <label className="text-sm mb-1 block">Nível {i + 1}</label>
+                    <label className="text-sm mb-1 block">Nivel {i + 1}</label>
                     <Input
                       type="number"
                       value={max}
@@ -385,9 +525,18 @@ export default function Guilds() {
               </div>
             </div>
 
-            <Button onClick={handleSaveConfig} className="mt-6" data-testid="button-save-guild-config">
-              <Save className="w-4 h-4 mr-2" />
-              Salvar Configurações
+            <Button 
+              onClick={handleSaveConfig} 
+              className="mt-6"
+              disabled={saveSettingsMutation.isPending}
+              data-testid="button-save-guild-config"
+            >
+              {saveSettingsMutation.isPending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Salvar Configuracoes
             </Button>
           </Card>
         </TabsContent>
