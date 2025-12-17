@@ -28,11 +28,9 @@ public class ConfigSystem {
     }
     
     private void initializeDefaults() {
-        shieldLevels.put(1, new ShieldConfig(1000, 6));
-        shieldLevels.put(2, new ShieldConfig(2000, 12));
-        shieldLevels.put(3, new ShieldConfig(3500, 18));
-        shieldLevels.put(4, new ShieldConfig(5000, 24));
-        shieldLevels.put(5, new ShieldConfig(7500, 48));
+        shieldLevels.put(1, new ShieldConfig(1200000, 24, 25));
+        shieldLevels.put(2, new ShieldConfig(3000000, 48, 50));
+        shieldLevels.put(3, new ShieldConfig(8000000, 72, 120));
         
         nexusLevels.put(1, new NexusLevelConfig(100, 5, 5000));
         nexusLevels.put(2, new NexusLevelConfig(200, 10, 15000));
@@ -73,7 +71,8 @@ public class ConfigSystem {
                                 JsonObject level = levels.getAsJsonObject(key);
                                 int cost = level.get("cost").getAsInt();
                                 int maxHours = level.get("maxHours").getAsInt();
-                                shieldLevels.put(i, new ShieldConfig(cost, maxHours));
+                                int areaSize = getDefaultAreaSize(i);
+                                shieldLevels.put(i, new ShieldConfig(cost, maxHours, areaSize));
                             }
                         }
                     }
@@ -157,7 +156,7 @@ public class ConfigSystem {
     }
     
     public ShieldConfig getShieldConfig(int level) {
-        return shieldLevels.getOrDefault(level, new ShieldConfig(1000, 6));
+        return shieldLevels.getOrDefault(level, new ShieldConfig(1200000, 24, 25));
     }
     
     public NexusLevelConfig getNexusLevelConfig(int level) {
@@ -179,10 +178,12 @@ public class ConfigSystem {
     public static class ShieldConfig {
         public final int cost;
         public final int maxHours;
+        public final int areaSize;
         
-        public ShieldConfig(int cost, int maxHours) {
+        public ShieldConfig(int cost, int maxHours, int areaSize) {
             this.cost = cost;
             this.maxHours = maxHours;
+            this.areaSize = areaSize;
         }
     }
     
@@ -231,6 +232,15 @@ public class ConfigSystem {
             this.weeklyVipReward = weeklyVipReward;
             this.miningRewardPerBlock = miningRewardPerBlock;
             this.objectiveCompletionMultiplier = objectiveCompletionMultiplier;
+        }
+    }
+
+    private int getDefaultAreaSize(int level) {
+        switch (level) {
+            case 1: return 25;
+            case 2: return 50;
+            case 3: return 120;
+            default: return 25;
         }
     }
 }

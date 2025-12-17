@@ -16,6 +16,7 @@ public class GuildData {
     private String nexusDimension;
     private boolean shieldActive;
     private String shieldExpiresAt;
+    private int shieldLevel;
     private int members;
     private double debt;
     
@@ -63,6 +64,9 @@ public class GuildData {
     
     public String getShieldExpiresAt() { return shieldExpiresAt; }
     public void setShieldExpiresAt(String shieldExpiresAt) { this.shieldExpiresAt = shieldExpiresAt; }
+    
+    public int getShieldLevel() { return shieldLevel; }
+    public void setShieldLevel(int shieldLevel) { this.shieldLevel = shieldLevel; }
     
     public int getMembers() { return members; }
     public void setMembers(int members) { this.members = members; }

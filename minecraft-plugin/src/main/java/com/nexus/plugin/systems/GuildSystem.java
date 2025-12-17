@@ -194,15 +194,17 @@ public class GuildSystem {
         updateGuild(guildId, updates);
     }
     
-    public boolean activateShield(String guildId, int hours) {
+    public boolean activateShield(String guildId, int shieldLevel) {
         GuildData guild = guilds.get(guildId);
         if (guild == null || !guild.isNexusActive()) return false;
         
-        Instant expiresAt = Instant.now().plus(hours, ChronoUnit.HOURS);
+        var shieldConfig = NexusPlugin.getInstance().getConfigSystem().getShieldConfig(shieldLevel);
+        Instant expiresAt = Instant.now().plus(shieldConfig.maxHours, ChronoUnit.HOURS);
         
         Map<String, Object> updates = new HashMap<>();
         updates.put("shieldActive", true);
         updates.put("shieldExpiresAt", expiresAt.toString());
+        updates.put("shieldLevel", shieldLevel);
         updateGuild(guildId, updates);
         
         return true;

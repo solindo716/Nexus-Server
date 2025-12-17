@@ -34,7 +34,7 @@ public class GuildCommand {
                 .executes(GuildCommand::listGuilds))
             .then(Commands.literal("escudo")
                 .then(Commands.literal("ativar")
-                    .then(Commands.argument("horas", IntegerArgumentType.integer(1, 24))
+                    .then(Commands.argument("nivel", IntegerArgumentType.integer(1, 3))
                         .executes(GuildCommand::activateShield)))
                 .then(Commands.literal("status")
                     .executes(GuildCommand::shieldStatus))
@@ -277,7 +277,7 @@ public class GuildCommand {
     
     private static int activateShield(CommandContext<CommandSourceStack> context) {
         if (context.getSource().getEntity() instanceof ServerPlayer player) {
-            int hours = IntegerArgumentType.getInteger(context, "horas");
+            int shieldLevel = IntegerArgumentType.getInteger(context, "nivel");
             
             GuildData guild = NexusPlugin.getInstance().getGuildSystem().getPlayerGuild(player.getUUID());
             if (guild == null) {
@@ -296,14 +296,14 @@ public class GuildCommand {
             }
             
             int nexusLevel = guild.getNexusLevel();
-            var shieldConfig = NexusPlugin.getInstance().getConfigSystem().getShieldConfig(nexusLevel);
+            var shieldConfig = NexusPlugin.getInstance().getConfigSystem().getShieldConfig(shieldLevel);
             
-            if (hours > shieldConfig.maxHours) {
-                MessageUtils.sendError(player, "Maximo de " + shieldConfig.maxHours + " horas para Nexus nivel " + nexusLevel + "!");
+            if (shieldLevel < 1 || shieldLevel > 3) {
+                MessageUtils.sendError(player, "Nivel de escudo invalido! Use niveis 1-3.");
                 return 0;
             }
             
-            int cost = shieldConfig.cost * hours;
+            int cost = shieldConfig.cost;
             var economy = NexusPlugin.getInstance().getVaultEconomy();
             
             if (economy.isEnabled()) {
@@ -315,15 +315,15 @@ public class GuildCommand {
                 economy.withdraw(player.getUUID(), cost);
             }
             
-            boolean activated = NexusPlugin.getInstance().getGuildSystem().activateShield(guild.getId(), hours);
+            boolean activated = NexusPlugin.getInstance().getGuildSystem().activateShield(guild.getId(), shieldLevel);
             if (activated) {
-                MessageUtils.sendSuccess(player, "Escudo ativado por " + hours + " hora(s)!");
+                MessageUtils.sendSuccess(player, "Escudo nivel " + shieldLevel + " ativado!");
                 if (economy.isEnabled()) {
                     MessageUtils.send(player, "Custo: " + economy.formatCurrency(cost));
                 }
                 MessageUtils.send(player, "O Nexus esta protegido e nao pode ser atacado.");
                 NexusPlugin.getInstance().getGuildSystem().broadcastToGuild(guild.getId(),
-                    "Escudo de protecao ativado por " + hours + " hora(s)!");
+                    "Escudo de protecao nivel " + shieldLevel + " ativado!");
             } else {
                 if (economy.isEnabled()) {
                     economy.deposit(player.getUUID(), cost);
@@ -348,7 +348,7 @@ public class GuildCommand {
                 MessageUtils.send(player, "Tempo restante: " + remaining);
             } else {
                 MessageUtils.sendWarning(player, "Escudo INATIVO");
-                MessageUtils.send(player, "Use /guilda escudo ativar <horas> para ativar.");
+                MessageUtils.send(player, "Use /guilda escudo ativar <nivel> para ativar (niveis 1-3).");
             }
         }
         return 1;
