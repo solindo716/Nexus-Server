@@ -27,6 +27,8 @@ public class NexusPlugin {
     
     private NexusConfig config;
     private ApiClient apiClient;
+    private ConfigSystem configSystem;
+    private VaultEconomy vaultEconomy;
     private TeamSystem teamSystem;
     private GuildSystem guildSystem;
     private NexusSystem nexusSystem;
@@ -49,6 +51,9 @@ public class NexusPlugin {
         config.load();
         
         apiClient = new ApiClient(config.getApiUrl());
+        
+        configSystem = new ConfigSystem(this);
+        vaultEconomy = new VaultEconomy(this);
         
         teamSystem = new TeamSystem(apiClient);
         guildSystem = new GuildSystem(apiClient);
@@ -76,6 +81,9 @@ public class NexusPlugin {
         guildSystem.refreshGuilds();
         objectiveSystem.startBossTracker();
         
+        configSystem.startSyncScheduler();
+        vaultEconomy.setup();
+        
         LOGGER.info("Nexus Plugin - Inicializado com sucesso!");
     }
     
@@ -84,6 +92,7 @@ public class NexusPlugin {
         LOGGER.info("Nexus Plugin - Servidor parando...");
         objectiveSystem.stopBossTracker();
         nexusSystem.shutdown();
+        configSystem.shutdown();
     }
     
     @SubscribeEvent
@@ -110,4 +119,7 @@ public class NexusPlugin {
     public ObjectiveSystem getObjectiveSystem() { return objectiveSystem; }
     public RankingSystem getRankingSystem() { return rankingSystem; }
     public RewardSystem getRewardSystem() { return rewardSystem; }
+    public ConfigSystem getConfigSystem() { return configSystem; }
+    public VaultEconomy getVaultEconomy() { return vaultEconomy; }
+    public Logger getLogger() { return LOGGER; }
 }

@@ -70,6 +70,82 @@ export async function registerRoutes(
   }
   await initializeVipBenefits();
 
+  // Initialize server config if not exist
+  async function initializeServerConfig() {
+    const existingSettings = await storage.getAllSettings();
+    if (existingSettings.length === 0) {
+      // Shield settings per nexus level
+      await storage.upsertSetting({
+        category: "shield",
+        key: "levels",
+        value: {
+          "1": { cost: 1000, maxHours: 6 },
+          "2": { cost: 2000, maxHours: 12 },
+          "3": { cost: 3500, maxHours: 18 },
+          "4": { cost: 5000, maxHours: 24 },
+          "5": { cost: 7500, maxHours: 48 }
+        }
+      });
+      
+      // Nexus settings per level
+      await storage.upsertSetting({
+        category: "nexus",
+        key: "levels",
+        value: {
+          "1": { health: 100, maxMembers: 5, upgradeCost: 5000 },
+          "2": { health: 200, maxMembers: 10, upgradeCost: 15000 },
+          "3": { health: 350, maxMembers: 15, upgradeCost: 35000 },
+          "4": { health: 500, maxMembers: 20, upgradeCost: 75000 },
+          "5": { health: 750, maxMembers: 30, upgradeCost: 0 }
+        }
+      });
+      
+      // Placement timer (minutes)
+      await storage.upsertSetting({
+        category: "nexus",
+        key: "placementTimer",
+        value: { minutes: 30 }
+      });
+      
+      // VIP multipliers
+      await storage.upsertSetting({
+        category: "vip",
+        key: "multipliers",
+        value: {
+          "Guerreiro": { xp: 1.2, rewards: 1.2, sellSlots: 2 },
+          "Lorde": { xp: 1.5, rewards: 1.3, sellSlots: 4 },
+          "Mago": { xp: 1.8, rewards: 1.8, sellSlots: 6 }
+        }
+      });
+      
+      // Economy settings
+      await storage.upsertSetting({
+        category: "economy",
+        key: "rewards",
+        value: {
+          killReward: 50,
+          assistReward: 25,
+          dailyReward: 100,
+          weeklyVipReward: 500,
+          miningRewardPerBlock: 1,
+          objectiveCompletionMultiplier: 1.0
+        }
+      });
+      
+      // API settings
+      await storage.upsertSetting({
+        category: "api",
+        key: "sync",
+        value: {
+          syncIntervalSeconds: 30,
+          webhookEnabled: false,
+          webhookUrl: ""
+        }
+      });
+    }
+  }
+  await initializeServerConfig();
+
   // === TEAMS ===
   app.get("/api/teams", async (req, res) => {
     try {
@@ -641,6 +717,37 @@ export async function registerRoutes(
       res.json(settings);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  app.get("/api/config/:category", async (req, res) => {
+    try {
+      const settings = await storage.getSettingsByCategory(req.params.category);
+      const result: Record<string, any> = {};
+      settings.forEach(s => {
+        result[s.key] = s.value;
+      });
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch config" });
+    }
+  });
+
+  app.put("/api/config/:category/:key", async (req, res) => {
+    try {
+      const setting = await storage.upsertSetting({
+        category: req.params.category,
+        key: req.params.key,
+        value: req.body
+      });
+      await storage.createLog({ 
+        type: "config", 
+        message: `Config ${req.params.category}/${req.params.key} updated`, 
+        outcome: "success" 
+      });
+      res.json(setting);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to save config" });
     }
   });
 

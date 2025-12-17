@@ -1,414 +1,490 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings as SettingsIcon, Shield, Target, Coins, Trophy, Save, RefreshCw } from "lucide-react";
+import { Shield, Target, Coins, Trophy, Save, RefreshCw, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
+
+interface ShieldLevelConfig {
+  cost: number;
+  maxHours: number;
+}
+
+interface NexusLevelConfig {
+  health: number;
+  maxMembers: number;
+  upgradeCost: number;
+}
+
+interface VipMultiplierConfig {
+  xp: number;
+  rewards: number;
+  sellSlots: number;
+}
+
+interface EconomyRewardsConfig {
+  killReward: number;
+  assistReward: number;
+  dailyReward: number;
+  weeklyVipReward: number;
+  miningRewardPerBlock: number;
+  objectiveCompletionMultiplier: number;
+}
 
 export default function Settings() {
   const { toast } = useToast();
+  
+  const [shieldLevels, setShieldLevels] = useState<Record<string, ShieldLevelConfig>>({
+    "1": { cost: 1000, maxHours: 6 },
+    "2": { cost: 2000, maxHours: 12 },
+    "3": { cost: 3500, maxHours: 18 },
+    "4": { cost: 5000, maxHours: 24 },
+    "5": { cost: 7500, maxHours: 48 }
+  });
+  
+  const [nexusLevels, setNexusLevels] = useState<Record<string, NexusLevelConfig>>({
+    "1": { health: 100, maxMembers: 5, upgradeCost: 5000 },
+    "2": { health: 200, maxMembers: 10, upgradeCost: 15000 },
+    "3": { health: 350, maxMembers: 15, upgradeCost: 35000 },
+    "4": { health: 500, maxMembers: 20, upgradeCost: 75000 },
+    "5": { health: 750, maxMembers: 30, upgradeCost: 0 }
+  });
+  
+  const [placementTimer, setPlacementTimer] = useState(30);
+  
+  const [vipMultipliers, setVipMultipliers] = useState<Record<string, VipMultiplierConfig>>({
+    "Guerreiro": { xp: 1.2, rewards: 1.2, sellSlots: 2 },
+    "Lorde": { xp: 1.5, rewards: 1.3, sellSlots: 4 },
+    "Mago": { xp: 1.8, rewards: 1.8, sellSlots: 6 }
+  });
+  
+  const [economyRewards, setEconomyRewards] = useState<EconomyRewardsConfig>({
+    killReward: 50,
+    assistReward: 25,
+    dailyReward: 100,
+    weeklyVipReward: 500,
+    miningRewardPerBlock: 1,
+    objectiveCompletionMultiplier: 1.0
+  });
 
-  // todo: remove mock functionality
-  const [settings, setSettings] = useState({
-    nexus: {
-      level1Health: 2500,
-      level2Health: 4000,
-      level3Health: 6000,
-      level4Health: 9000,
-      level5Health: 13000,
-      pointsLost: 800,
-      pointsGained: 800,
-      coinsLostPercent: 30,
-      levelsLost: 2
+  const { data: shieldConfig, isLoading: loadingShield } = useQuery<Record<string, any>>({
+    queryKey: ['/api/config/shield']
+  });
+
+  const { data: nexusConfig, isLoading: loadingNexus } = useQuery<Record<string, any>>({
+    queryKey: ['/api/config/nexus']
+  });
+
+  const { data: vipConfig, isLoading: loadingVip } = useQuery<Record<string, any>>({
+    queryKey: ['/api/config/vip']
+  });
+
+  const { data: economyConfig, isLoading: loadingEconomy } = useQuery<Record<string, any>>({
+    queryKey: ['/api/config/economy']
+  });
+
+  useEffect(() => {
+    if (shieldConfig?.levels) {
+      setShieldLevels(shieldConfig.levels);
+    }
+  }, [shieldConfig]);
+
+  useEffect(() => {
+    if (nexusConfig?.levels) {
+      setNexusLevels(nexusConfig.levels);
+    }
+    if (nexusConfig?.placementTimer?.minutes) {
+      setPlacementTimer(nexusConfig.placementTimer.minutes);
+    }
+  }, [nexusConfig]);
+
+  useEffect(() => {
+    if (vipConfig?.multipliers) {
+      setVipMultipliers(vipConfig.multipliers);
+    }
+  }, [vipConfig]);
+
+  useEffect(() => {
+    if (economyConfig?.rewards) {
+      setEconomyRewards(economyConfig.rewards);
+    }
+  }, [economyConfig]);
+
+  const saveConfigMutation = useMutation({
+    mutationFn: async ({ category, key, value }: { category: string; key: string; value: any }) => {
+      const response = await fetch(`/api/config/${category}/${key}`, {
+        method: 'PUT',
+        body: JSON.stringify(value),
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!response.ok) throw new Error('Failed to save');
+      return response.json();
     },
-    objectives: {
-      rareChance: 65,
-      epicChance: 30,
-      legendaryChance: 5,
-      rarePoints: 50,
-      epicPoints: 250,
-      legendaryPoints: 750,
-      spawnInterval: 30
-    },
-    rewards: {
-      leaderDailyCoins: 24000,
-      normalDailyCoins: 8000,
-      top1Bonus: 45000,
-      top2Bonus: 20000,
-      top3Bonus: 5000,
-      killPoints: 5,
-      deathPoints: -5,
-      nexusDamageXp: 3
-    },
-    xp: {
-      baseXp: 1000,
-      onlineXpPerHour: 300,
-      miningXp: 2,
-      killXp: 2500
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/config'] });
     }
   });
 
-  const handleSave = () => {
-    toast({
-      title: "Configurações Salvas",
-      description: "Todas as configurações foram atualizadas com sucesso."
-    });
+  const handleSaveAll = async () => {
+    try {
+      await Promise.all([
+        saveConfigMutation.mutateAsync({ category: 'shield', key: 'levels', value: shieldLevels }),
+        saveConfigMutation.mutateAsync({ category: 'nexus', key: 'levels', value: nexusLevels }),
+        saveConfigMutation.mutateAsync({ category: 'nexus', key: 'placementTimer', value: { minutes: placementTimer } }),
+        saveConfigMutation.mutateAsync({ category: 'vip', key: 'multipliers', value: vipMultipliers }),
+        saveConfigMutation.mutateAsync({ category: 'economy', key: 'rewards', value: economyRewards })
+      ]);
+      
+      toast({
+        title: "Configuracoes Salvas",
+        description: "Todas as configuracoes foram atualizadas com sucesso."
+      });
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Falha ao salvar configuracoes.",
+        variant: "destructive"
+      });
+    }
   };
 
   const handleReset = () => {
+    queryClient.invalidateQueries({ queryKey: ['/api/config'] });
     toast({
-      title: "Configurações Resetadas",
-      description: "As configurações foram restauradas para os valores padrão."
+      title: "Configuracoes Recarregadas",
+      description: "As configuracoes foram recarregadas do servidor."
     });
   };
+
+  const isLoading = loadingShield || loadingNexus || loadingVip || loadingEconomy;
+
+  if (isLoading) {
+    return (
+      <div className="p-6 flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-bold">Configurações</h1>
-          <p className="text-muted-foreground mt-1">Ajustes do servidor Nexus</p>
+          <h1 className="text-3xl font-bold">Configuracoes</h1>
+          <p className="text-muted-foreground mt-1">Ajustes do servidor Nexus - sincronizado com o plugin</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleReset} data-testid="button-reset-settings">
             <RefreshCw className="w-4 h-4 mr-2" />
-            Resetar
+            Recarregar
           </Button>
-          <Button onClick={handleSave} data-testid="button-save-settings">
-            <Save className="w-4 h-4 mr-2" />
+          <Button onClick={handleSaveAll} disabled={saveConfigMutation.isPending} data-testid="button-save-settings">
+            {saveConfigMutation.isPending ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Save className="w-4 h-4 mr-2" />
+            )}
             Salvar Tudo
           </Button>
         </div>
       </div>
 
-      <Tabs defaultValue="nexus" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="nexus" data-testid="tab-settings-nexus">
+      <Tabs defaultValue="shield" className="space-y-6">
+        <TabsList className="flex flex-wrap gap-1">
+          <TabsTrigger value="shield" data-testid="tab-settings-shield">
             <Shield className="w-4 h-4 mr-2" />
+            Escudo
+          </TabsTrigger>
+          <TabsTrigger value="nexus" data-testid="tab-settings-nexus">
+            <Target className="w-4 h-4 mr-2" />
             Nexus
           </TabsTrigger>
-          <TabsTrigger value="objectives" data-testid="tab-settings-objectives">
-            <Target className="w-4 h-4 mr-2" />
-            Objetivos
-          </TabsTrigger>
-          <TabsTrigger value="rewards" data-testid="tab-settings-rewards">
+          <TabsTrigger value="vip" data-testid="tab-settings-vip">
             <Trophy className="w-4 h-4 mr-2" />
-            Recompensas
+            VIP
           </TabsTrigger>
-          <TabsTrigger value="xp" data-testid="tab-settings-xp">
+          <TabsTrigger value="economy" data-testid="tab-settings-economy">
             <Coins className="w-4 h-4 mr-2" />
-            XP
+            Economia
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="nexus" className="space-y-6">
+        <TabsContent value="shield" className="space-y-6">
           <Card className="p-6">
-            <h3 className="font-semibold mb-4">Vida do Nexus por Nível</h3>
+            <h3 className="font-semibold mb-4">Custo do Escudo por Nivel do Nexus</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Define o custo em coins para ativar o escudo baseado no nivel do Nexus da guilda
+            </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
               {[1, 2, 3, 4, 5].map(level => (
-                <div key={level}>
-                  <label className="text-sm font-medium mb-2 block">Nível {level}</label>
-                  <Input
-                    type="number"
-                    value={settings.nexus[`level${level}Health` as keyof typeof settings.nexus]}
-                    onChange={(e) => setSettings({
-                      ...settings,
-                      nexus: { ...settings.nexus, [`level${level}Health`]: parseInt(e.target.value) || 0 }
-                    })}
-                    className="font-mono"
-                    data-testid={`input-nexus-health-${level}`}
-                  />
+                <div key={level} className="space-y-3 p-4 bg-muted/50 rounded-lg">
+                  <h4 className="font-medium text-center">Nivel {level}</h4>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Custo (coins)</label>
+                    <Input
+                      type="number"
+                      value={shieldLevels[String(level)]?.cost || 0}
+                      onChange={(e) => setShieldLevels({
+                        ...shieldLevels,
+                        [String(level)]: { 
+                          ...shieldLevels[String(level)], 
+                          cost: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-shield-cost-${level}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Max Horas</label>
+                    <Input
+                      type="number"
+                      value={shieldLevels[String(level)]?.maxHours || 0}
+                      onChange={(e) => setShieldLevels({
+                        ...shieldLevels,
+                        [String(level)]: { 
+                          ...shieldLevels[String(level)], 
+                          maxHours: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-shield-hours-${level}`}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="nexus" className="space-y-6">
+          <Card className="p-6">
+            <h3 className="font-semibold mb-4">Configuracoes do Nexus por Nivel</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+              {[1, 2, 3, 4, 5].map(level => (
+                <div key={level} className="space-y-3 p-4 bg-muted/50 rounded-lg">
+                  <h4 className="font-medium text-center">Nivel {level}</h4>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Vida</label>
+                    <Input
+                      type="number"
+                      value={nexusLevels[String(level)]?.health || 0}
+                      onChange={(e) => setNexusLevels({
+                        ...nexusLevels,
+                        [String(level)]: { 
+                          ...nexusLevels[String(level)], 
+                          health: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-nexus-health-${level}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Max Membros</label>
+                    <Input
+                      type="number"
+                      value={nexusLevels[String(level)]?.maxMembers || 0}
+                      onChange={(e) => setNexusLevels({
+                        ...nexusLevels,
+                        [String(level)]: { 
+                          ...nexusLevels[String(level)], 
+                          maxMembers: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-nexus-members-${level}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Custo Upgrade</label>
+                    <Input
+                      type="number"
+                      value={nexusLevels[String(level)]?.upgradeCost || 0}
+                      onChange={(e) => setNexusLevels({
+                        ...nexusLevels,
+                        [String(level)]: { 
+                          ...nexusLevels[String(level)], 
+                          upgradeCost: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-nexus-upgrade-${level}`}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
           </Card>
 
           <Card className="p-6">
-            <h3 className="font-semibold mb-4">Consequências da Destruição</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">Pontos Perdidos</label>
-                <Input
-                  type="number"
-                  value={settings.nexus.pointsLost}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    nexus: { ...settings.nexus, pointsLost: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-nexus-points-lost"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Pontos Ganhos</label>
-                <Input
-                  type="number"
-                  value={settings.nexus.pointsGained}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    nexus: { ...settings.nexus, pointsGained: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-nexus-points-gained"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">% Coins Perdidos</label>
-                <Input
-                  type="number"
-                  value={settings.nexus.coinsLostPercent}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    nexus: { ...settings.nexus, coinsLostPercent: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-nexus-coins-lost"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Níveis Perdidos</label>
-                <Input
-                  type="number"
-                  value={settings.nexus.levelsLost}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    nexus: { ...settings.nexus, levelsLost: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-nexus-levels-lost"
-                />
-              </div>
+            <h3 className="font-semibold mb-4">Timer de Posicionamento</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Tempo em minutos que o lider tem para posicionar o Nexus apos criar a guilda
+            </p>
+            <div className="max-w-xs">
+              <label className="text-sm font-medium mb-2 block">Minutos</label>
+              <Input
+                type="number"
+                value={placementTimer}
+                onChange={(e) => setPlacementTimer(parseInt(e.target.value) || 30)}
+                className="font-mono"
+                data-testid="input-placement-timer"
+              />
             </div>
           </Card>
         </TabsContent>
 
-        <TabsContent value="objectives" className="space-y-6">
+        <TabsContent value="vip" className="space-y-6">
           <Card className="p-6">
-            <h3 className="font-semibold mb-4">Probabilidades de Raridade (%)</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">Raro</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.rareChance}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, rareChance: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-rare-chance"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Épico</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.epicChance}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, epicChance: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-epic-chance"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Lendário</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.legendaryChance}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, legendaryChance: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-legendary-chance"
-                />
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6">
-            <h3 className="font-semibold mb-4">Pontos por Raridade</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">Raro</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.rarePoints}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, rarePoints: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-rare-points"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Épico</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.epicPoints}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, epicPoints: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-epic-points"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">Lendário</label>
-                <Input
-                  type="number"
-                  value={settings.objectives.legendaryPoints}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    objectives: { ...settings.objectives, legendaryPoints: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-legendary-points"
-                />
-              </div>
+            <h3 className="font-semibold mb-4">Multiplicadores VIP</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {["Guerreiro", "Lorde", "Mago"].map(tier => (
+                <div key={tier} className="space-y-3 p-4 bg-muted/50 rounded-lg">
+                  <h4 className="font-medium text-center">{tier}</h4>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Multiplicador XP</label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={vipMultipliers[tier]?.xp || 1}
+                      onChange={(e) => setVipMultipliers({
+                        ...vipMultipliers,
+                        [tier]: { 
+                          ...vipMultipliers[tier], 
+                          xp: parseFloat(e.target.value) || 1 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-vip-xp-${tier.toLowerCase()}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Multiplicador Recompensas</label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={vipMultipliers[tier]?.rewards || 1}
+                      onChange={(e) => setVipMultipliers({
+                        ...vipMultipliers,
+                        [tier]: { 
+                          ...vipMultipliers[tier], 
+                          rewards: parseFloat(e.target.value) || 1 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-vip-rewards-${tier.toLowerCase()}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Slots de Venda Extra</label>
+                    <Input
+                      type="number"
+                      value={vipMultipliers[tier]?.sellSlots || 0}
+                      onChange={(e) => setVipMultipliers({
+                        ...vipMultipliers,
+                        [tier]: { 
+                          ...vipMultipliers[tier], 
+                          sellSlots: parseInt(e.target.value) || 0 
+                        }
+                      })}
+                      className="font-mono"
+                      data-testid={`input-vip-slots-${tier.toLowerCase()}`}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </Card>
         </TabsContent>
 
-        <TabsContent value="rewards" className="space-y-6">
+        <TabsContent value="economy" className="space-y-6">
           <Card className="p-6">
-            <h3 className="font-semibold mb-4">Recompensas Diárias</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <h3 className="font-semibold mb-4">Recompensas de Economia</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Valores usados pelo EssentialsX/Vault para recompensas in-game
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
-                <label className="text-sm font-medium mb-2 block">Time Líder (coins)</label>
+                <label className="text-sm font-medium mb-2 block">Recompensa por Kill</label>
                 <Input
                   type="number"
-                  value={settings.rewards.leaderDailyCoins}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    rewards: { ...settings.rewards, leaderDailyCoins: parseInt(e.target.value) || 0 }
+                  value={economyRewards.killReward}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    killReward: parseInt(e.target.value) || 0
                   })}
                   className="font-mono"
-                  data-testid="input-leader-daily"
+                  data-testid="input-kill-reward"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">Outros Times (coins)</label>
+                <label className="text-sm font-medium mb-2 block">Recompensa por Assist</label>
                 <Input
                   type="number"
-                  value={settings.rewards.normalDailyCoins}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    rewards: { ...settings.rewards, normalDailyCoins: parseInt(e.target.value) || 0 }
+                  value={economyRewards.assistReward}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    assistReward: parseInt(e.target.value) || 0
                   })}
                   className="font-mono"
-                  data-testid="input-normal-daily"
-                />
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6">
-            <h3 className="font-semibold mb-4">Bônus Top 3</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">1º Lugar</label>
-                <Input
-                  type="number"
-                  value={settings.rewards.top1Bonus}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    rewards: { ...settings.rewards, top1Bonus: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-top1-bonus"
+                  data-testid="input-assist-reward"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">2º Lugar</label>
+                <label className="text-sm font-medium mb-2 block">Recompensa Diaria</label>
                 <Input
                   type="number"
-                  value={settings.rewards.top2Bonus}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    rewards: { ...settings.rewards, top2Bonus: parseInt(e.target.value) || 0 }
+                  value={economyRewards.dailyReward}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    dailyReward: parseInt(e.target.value) || 0
                   })}
                   className="font-mono"
-                  data-testid="input-top2-bonus"
+                  data-testid="input-daily-reward"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">3º Lugar</label>
+                <label className="text-sm font-medium mb-2 block">Recompensa Semanal VIP</label>
                 <Input
                   type="number"
-                  value={settings.rewards.top3Bonus}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    rewards: { ...settings.rewards, top3Bonus: parseInt(e.target.value) || 0 }
+                  value={economyRewards.weeklyVipReward}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    weeklyVipReward: parseInt(e.target.value) || 0
                   })}
                   className="font-mono"
-                  data-testid="input-top3-bonus"
-                />
-              </div>
-            </div>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="xp" className="space-y-6">
-          <Card className="p-6">
-            <h3 className="font-semibold mb-4">Sistema de XP</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <label className="text-sm font-medium mb-2 block">XP Base (Nível 1)</label>
-                <Input
-                  type="number"
-                  value={settings.xp.baseXp}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    xp: { ...settings.xp, baseXp: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-base-xp"
+                  data-testid="input-weekly-vip-reward"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">XP por Hora Online</label>
+                <label className="text-sm font-medium mb-2 block">Coins por Bloco Minerado</label>
                 <Input
                   type="number"
-                  value={settings.xp.onlineXpPerHour}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    xp: { ...settings.xp, onlineXpPerHour: parseInt(e.target.value) || 0 }
+                  value={economyRewards.miningRewardPerBlock}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    miningRewardPerBlock: parseInt(e.target.value) || 0
                   })}
                   className="font-mono"
-                  data-testid="input-online-xp"
+                  data-testid="input-mining-reward"
                 />
               </div>
               <div>
-                <label className="text-sm font-medium mb-2 block">XP por Mineração</label>
+                <label className="text-sm font-medium mb-2 block">Multiplicador Objetivo</label>
                 <Input
                   type="number"
-                  value={settings.xp.miningXp}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    xp: { ...settings.xp, miningXp: parseInt(e.target.value) || 0 }
+                  step="0.1"
+                  value={economyRewards.objectiveCompletionMultiplier}
+                  onChange={(e) => setEconomyRewards({
+                    ...economyRewards,
+                    objectiveCompletionMultiplier: parseFloat(e.target.value) || 1
                   })}
                   className="font-mono"
-                  data-testid="input-mining-xp"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium mb-2 block">XP por Kill</label>
-                <Input
-                  type="number"
-                  value={settings.xp.killXp}
-                  onChange={(e) => setSettings({
-                    ...settings,
-                    xp: { ...settings.xp, killXp: parseInt(e.target.value) || 0 }
-                  })}
-                  className="font-mono"
-                  data-testid="input-kill-xp"
+                  data-testid="input-objective-multiplier"
                 />
               </div>
             </div>

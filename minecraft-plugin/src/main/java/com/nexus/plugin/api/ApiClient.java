@@ -96,6 +96,26 @@ public class ApiClient {
             });
     }
     
+    public CompletableFuture<String> getRaw(String endpoint) {
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(baseUrl + endpoint))
+            .header("Content-Type", "application/json")
+            .GET()
+            .build();
+        
+        return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+            .thenApply(response -> {
+                if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                    return response.body();
+                }
+                return "{}";
+            })
+            .exceptionally(e -> {
+                NexusPlugin.LOGGER.error("API Request failed: {}", e.getMessage());
+                return "{}";
+            });
+    }
+    
     private <T> CompletableFuture<T> sendRequest(String method, String endpoint, Object body, Class<T> responseType) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
             .uri(URI.create(baseUrl + endpoint))

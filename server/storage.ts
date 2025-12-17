@@ -94,6 +94,7 @@ export interface IStorage {
   // Server Settings
   getAllSettings(): Promise<ServerSetting[]>;
   getSetting(category: string, key: string): Promise<ServerSetting | undefined>;
+  getSettingsByCategory(category: string): Promise<ServerSetting[]>;
   upsertSetting(setting: InsertServerSetting): Promise<ServerSetting>;
 
   // VIP Pricing
@@ -374,6 +375,10 @@ export class DatabaseStorage implements IStorage {
     const [setting] = await db.select().from(serverSettings)
       .where(and(eq(serverSettings.category, category), eq(serverSettings.key, key)));
     return setting;
+  }
+
+  async getSettingsByCategory(category: string): Promise<ServerSetting[]> {
+    return db.select().from(serverSettings).where(eq(serverSettings.category, category));
   }
 
   async upsertSetting(setting: InsertServerSetting): Promise<ServerSetting> {

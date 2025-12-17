@@ -295,15 +295,39 @@ public class GuildCommand {
                 return 0;
             }
             
-            int cost = hours * 1000;
+            int nexusLevel = guild.getNexusLevel();
+            var shieldConfig = NexusPlugin.getInstance().getConfigSystem().getShieldConfig(nexusLevel);
+            
+            if (hours > shieldConfig.maxHours) {
+                MessageUtils.sendError(player, "Maximo de " + shieldConfig.maxHours + " horas para Nexus nivel " + nexusLevel + "!");
+                return 0;
+            }
+            
+            int cost = shieldConfig.cost * hours;
+            var economy = NexusPlugin.getInstance().getVaultEconomy();
+            
+            if (economy.isEnabled()) {
+                if (!economy.hasBalance(player.getUUID(), cost)) {
+                    MessageUtils.sendError(player, "Saldo insuficiente! Custo: " + economy.formatCurrency(cost));
+                    return 0;
+                }
+                
+                economy.withdraw(player.getUUID(), cost);
+            }
             
             boolean activated = NexusPlugin.getInstance().getGuildSystem().activateShield(guild.getId(), hours);
             if (activated) {
                 MessageUtils.sendSuccess(player, "Escudo ativado por " + hours + " hora(s)!");
+                if (economy.isEnabled()) {
+                    MessageUtils.send(player, "Custo: " + economy.formatCurrency(cost));
+                }
                 MessageUtils.send(player, "O Nexus esta protegido e nao pode ser atacado.");
                 NexusPlugin.getInstance().getGuildSystem().broadcastToGuild(guild.getId(),
                     "Escudo de protecao ativado por " + hours + " hora(s)!");
             } else {
+                if (economy.isEnabled()) {
+                    economy.deposit(player.getUUID(), cost);
+                }
                 MessageUtils.sendError(player, "Erro ao ativar escudo. Tente novamente.");
             }
         }
